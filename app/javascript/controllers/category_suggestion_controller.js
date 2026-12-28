@@ -21,6 +21,18 @@ export default class extends Controller {
     event.formData.set("entry[name]", this.nameTarget.value)
   }
 
+  commitFreeText(event) {
+    // Commit typed free text synchronously on every keystroke so closing the
+    // mobile picker dialog before async suggestions return doesn't wipe it.
+    if (event.target.getAttribute("role") !== "combobox") return
+
+    const combobox = event.target.closest("[data-controller~='hw-combobox']")
+    const hiddenField = combobox?.querySelector("input[type='hidden']")
+    if (!hiddenField) return
+
+    hiddenField.value = event.target.value
+  }
+
   onCategorySelected(event) {
     if (this.applyingSuggestion) return
     if (!event.target.matches('[data-category-select-target="hiddenInput"]')) return
@@ -35,7 +47,12 @@ export default class extends Controller {
     if (!value || value !== display) return
 
     const option = event.target.querySelector(`[role="option"][data-value="${CSS.escape(value)}"]`)
-    const categoryId = option?.querySelector("[data-category-id]")?.dataset.categoryId
+
+    // Free text matching no suggestion is not a picked name, so it must not
+    // clear a category that was already applied.
+    if (!option) return
+
+    const categoryId = option.querySelector("[data-category-id]")?.dataset.categoryId
 
     // A name with no usual category (categoryId undefined) still needs to clear a category
     // that was auto-applied for a previously selected name — otherwise it stays attached to

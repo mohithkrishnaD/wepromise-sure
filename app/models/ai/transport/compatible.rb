@@ -36,13 +36,15 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     # servers answer in order.
     def run_embed(request)
       refuse_static_headers!
+      masker = Ai::PrivacyMasker.for_endpoint(endpoint.base_url, family: request.family)
+      masked_texts = masker.mask_deep(request.texts)
       embedding = attempt do
         mapping_errors do
-          ruby_llm_context(timeout: within_budget(endpoint.timeout_seconds)).embed(request.texts, model: request.model.name, provider: ruby_llm_provider,
+          ruby_llm_context(timeout: within_budget(endpoint.timeout_seconds)).embed(masked_texts, model: request.model.name, provider: ruby_llm_provider,
                                                                                   assume_model_exists: true)
         end
       end
-      vectors = checked_vectors!(request.model, embedding.vectors, expected: request.texts.size)
+      vectors = checked_vectors!(request.model, embedding.vectors, expected: masked_texts.size)
       EmbedResponse.new(vectors:, usage: Ai::Tokens.from_ruby_llm(embedding.tokens))
     end
 

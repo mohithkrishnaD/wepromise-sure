@@ -87,6 +87,14 @@ class Provider::Anthropic < Provider
     family: nil
   )
     with_provider_response do
+      masker = Ai::PrivacyMasker.for_endpoint(@base_url, family: family)
+      prompt = masker.mask(prompt)
+      instructions = masker.mask(instructions)
+      messages = masker.mask_deep(messages)
+      function_results = masker.mask_deep(function_results)
+      conversation_history = masker.mask_deep(conversation_history)
+      streamer = masker.wrap_streamer(streamer)
+
       chat_config = ChatConfig.new(
         prompt: prompt,
         instructions: instructions,
@@ -138,7 +146,7 @@ class Provider::Anthropic < Provider
         # silently double-bill — the symptom we chased in the #1984 review.
         record_llm_usage(family: family, model: model, operation: "chat", usage: usage) unless partial_usage_recorded
 
-        parsed
+        masker.unmask_chat_response(parsed)
       rescue => e
         log_langfuse_generation(
           name: "chat_response",

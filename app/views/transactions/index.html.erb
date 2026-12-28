@@ -18,12 +18,19 @@
           <% end %>
         <% end %>
 
-        <div class="hidden md:flex">
+        <div class="hidden md:flex items-center gap-2">
           <%= render DS::Link.new(
             text: t(".import"),
             icon: "download",
             variant: "outline",
             href: new_import_path,
+            frame: :modal,
+          ) %>
+          <%= render DS::Link.new(
+            text: "Add Multiple",
+            icon: "list-todo",
+            variant: "outline",
+            href: batch_new_transactions_path,
             frame: :modal,
           ) %>
         </div>

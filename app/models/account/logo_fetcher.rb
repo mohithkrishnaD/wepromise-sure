@@ -53,6 +53,7 @@ class Account::LogoFetcher
   # name, which anyone can choose, and it puts clients that read many of its
   # store pages behind a bot challenge.
   def candidates(for_picker: true)
+    return [] unless AirGapPolicy.external_network_allowed?
     return [] unless domain
     return search_candidates(for_picker:) unless for_picker
 
@@ -69,6 +70,7 @@ class Account::LogoFetcher
   # so later automatic fetches may replace it. Returns true when an icon was
   # attached.
   def fetch(source: nil, auto: false)
+    return false unless AirGapPolicy.external_network_allowed?
     return false unless domain
 
     fetched_for = domain

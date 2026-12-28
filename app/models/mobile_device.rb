@@ -33,6 +33,19 @@ class MobileDevice < ApplicationRecord
     end
   end
 
+  def self.oauth_access_tokens
+    Doorkeeper::AccessToken.where.not(mobile_device_id: nil).or(
+      Doorkeeper::AccessToken.where(application_id: shared_oauth_application.id)
+    )
+  end
+
+  def self.mobile_token?(access_token)
+    return false unless access_token
+
+    access_token.mobile_device_id.present? ||
+      access_token.application_id == shared_oauth_application.id
+  end
+
   def self.upsert_device!(user, attrs)
     device = user.mobile_devices.find_or_initialize_by(device_id: attrs[:device_id])
     device.assign_attributes(

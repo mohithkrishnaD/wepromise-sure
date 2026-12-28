@@ -88,25 +88,55 @@ class Api::V1::ImportsController < Api::V1::BaseController
       @import.account = account
     end
 
-    # 3. Attach the uploaded file if present (with validation)
+    # 3. Attach the uploaded file if present (CSV, XLSX, XLS, or PDF)
     if params[:file].present?
       file = params[:file]
+      ext = File.extname(file.original_filename.to_s).downcase
+      is_pdf = ext == ".pdf" || Import::ALLOWED_PDF_MIME_TYPES.include?(file.content_type)
+      is_sheet = Import::SpreadsheetConverter.spreadsheet_file?(filename: file.original_filename, content_type: file.content_type)
 
-      if file.size > Import.max_csv_size
+      max_bytes = is_pdf ? Import::MAX_PDF_SIZE : Import.max_csv_size
+      if file.size > max_bytes
         return render json: {
           error: "file_too_large",
-          message: "File is too large. Maximum size is #{Import.max_csv_size / 1.megabyte}MB."
+          message: "File is too large. Maximum size is #{max_bytes / 1.megabyte}MB."
         }, status: :unprocessable_entity
       end
 
-      unless Import::ALLOWED_CSV_MIME_TYPES.include?(file.content_type)
+      if is_pdf
+        begin
+          raw_bytes = file.read
+          decrypted = PdfDecryptor.decrypt(raw_bytes, password: params[:pdf_password])
+          @import.raw_file_str = Import::PdfTextStatementParser.to_csv(decrypted)
+          @import.col_sep = ","
+          @import.preset_for_uploaded_csv
+        rescue PdfDecryptor::PasswordRequiredError, PdfDecryptor::IncorrectPasswordError, PdfDecryptor::Error,
+               Import::PdfTextStatementParser::ExtractionError => e
+          return render json: {
+            error: "pdf_extraction_failed",
+            message: e.message
+          }, status: :unprocessable_entity
+        end
+      elsif is_sheet
+        begin
+          @import.raw_file_str = Import::SpreadsheetConverter.to_csv(file.read, filename: file.original_filename)
+          @import.col_sep = ","
+          @import.preset_for_uploaded_csv
+        rescue Import::SpreadsheetConverter::ConversionError => e
+          return render json: {
+            error: "spreadsheet_conversion_failed",
+            message: e.message
+          }, status: :unprocessable_entity
+        end
+      elsif ext == ".csv" || Import::ALLOWED_CSV_MIME_TYPES.include?(file.content_type)
+        @import.raw_file_str = file.read
+        @import.preset_for_uploaded_csv if @import.respond_to?(:preset_for_uploaded_csv) && @import.date_col_label.blank?
+      else
         return render json: {
           error: "invalid_file_type",
-          message: "Invalid file type. Please upload a CSV file."
+          message: "Invalid file type. Please upload a .csv, .xlsx, .xls, or .pdf file."
         }, status: :unprocessable_entity
       end
-
-      @import.raw_file_str = file.read
     elsif params[:raw_file_content].present?
       if params[:raw_file_content].bytesize > Import.max_csv_size
         return render json: {

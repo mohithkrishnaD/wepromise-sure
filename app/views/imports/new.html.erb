@@ -149,10 +149,11 @@
                 enabled: true %>
             <% end %>
 
-            <% if (params[:type].nil? || params[:type].in?(%w[DocumentImport PdfImport])) && @document_upload_extensions.any? %>
+            <% if params[:type].nil? || params[:type].in?(%w[DocumentImport PdfImport TransactionImport]) %>
               <li>
                 <%= styled_form_with url: imports_path, scope: :import, multipart: true, class: "w-full", data: { turbo_frame: "_top", controller: "auto-submit-form" } do |form| %>
                   <%= form.hidden_field :type, value: "DocumentImport" %>
+                  <% accepted_extensions = (@document_upload_extensions + %w[.pdf .xlsx .xls .csv]).uniq %>
                   <label class="flex items-center justify-between p-4 group cursor-pointer w-full">
                     <div class="flex items-center gap-2">
                       <div class="bg-red-500/5 rounded-md w-8 h-8 flex items-center justify-center">
@@ -162,22 +163,26 @@
                       </div>
                       <div class="text-left">
                         <span class="text-sm text-primary group-hover:text-secondary block">
-                          <%= t(".import_file") %>
+                          <%= t(".import_file_multidoc", default: "Import statement (PDF, Excel, CSV)") %>
                         </span>
                         <span class="text-xs text-secondary">
-                          <%= t(".import_file_description") %>
+                          <%= t(".import_file_multidoc_description", default: "Upload bank/card statements in .pdf (including password-protected), .xlsx, .xls, or .csv") %>
                         </span>
                       </div>
                     </div>
                     <%= icon("chevron-right") %>
-                    <%= form.file_field :import_file, accept: @document_upload_extensions.join(","), class: "hidden", data: { auto_submit_form_target: "auto", autosubmit_trigger_event: "change" } %>
+                    <%= form.file_field :import_file, accept: accepted_extensions.join(","), class: "hidden", data: { auto_submit_form_target: "auto", autosubmit_trigger_event: "change" } %>
                   </label>
-                  <% if @document_upload_extensions.include?(".pdf") && ai_feature_available?(:extract_pdf) %>
-                    <%# Read as, per upload: chosen before the file, which submits the form. %>
-                    <div class="px-4 pb-3">
+                  <div class="px-4 pb-3 space-y-2">
+                    <% if accessible_accounts.any? %>
+                      <%= form.select :account_id, Current.user.accessible_accounts.visible.alphabetically.pluck(:name, :id), { label: t(".account_optional_label", default: "Target account (optional)"), include_blank: t(".detect_or_choose_later", default: "Choose later / multi-account") } %>
+                    <% end %>
+                    <%= form.password_field :pdf_password, label: t(".pdf_password_label", default: "PDF password (optional — enter before choosing an encrypted PDF)"), placeholder: t(".pdf_password_placeholder", default: "Leave blank if unencrypted"), autocomplete: "off" %>
+                    <% if ai_feature_available?(:extract_pdf) %>
+                      <%# Read as, per upload: chosen before the file, which submits the form. %>
                       <%= form.select :read_as, pdf_read_as_options, { label: t("imports.pdf_import.read_as.label") } %>
-                    </div>
-                  <% end %>
+                    <% end %>
+                  </div>
                 <% end %>
 
                 <%= render "shared/ruler" %>
@@ -211,12 +216,36 @@
             <% end %>
 
             <% if params[:type].nil? || params[:type] == "TransactionImport" %>
+              <li class="p-4 bg-container-inset/40">
+                <%= styled_form_with url: imports_path, scope: :import, multipart: true, class: "space-y-2", data: { turbo_frame: "_top", controller: "auto-submit-form" } do |form| %>
+                  <%= form.hidden_field :type, value: "TransactionImport" %>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span class="text-sm font-medium text-primary block">Direct Upload: PDF, Excel (.xlsx / .xls), or CSV</span>
+                      <span class="text-xs text-secondary block">Optionally enter a PDF password first, then select your bank/credit card statement.</span>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <% if accessible_accounts.any? %>
+                      <%= form.select :account_id, Current.user.accessible_accounts.visible.alphabetically.pluck(:name, :id), { label: "Target account (optional)", include_blank: "Choose later / multi-account" } %>
+                    <% end %>
+                    <%= form.password_field :pdf_password, label: "PDF password (if encrypted)", placeholder: "Leave blank if unencrypted", autocomplete: "off" %>
+                  </div>
+                  <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-secondary bg-container hover:bg-surface-hover cursor-pointer text-sm font-medium text-primary">
+                    <%= icon("upload", size: "sm", color: "current") %>
+                    <span>Choose .pdf, .xlsx, .xls, or .csv file</span>
+                    <%= form.file_field :import_file, accept: ".pdf,.xlsx,.xls,.csv", class: "hidden", data: { auto_submit_form_target: "auto", autosubmit_trigger_event: "change" } %>
+                  </label>
+                <% end %>
+                <%= render "shared/ruler" %>
+              </li>
+
               <%= render "imports/import_option",
                 type: "TransactionImport",
                 icon_name: "file-spreadsheet",
                 icon_bg_class: "bg-indigo-500/5",
                 icon_text_class: "text-indigo-500",
-                label: t(".import_transactions"),
+                label: "Import transactions (CSV, Excel, PDF)",
                 enabled: has_accounts,
                 disabled_message: requires_account_message %>
             <% end %>
@@ -227,7 +256,7 @@
                 icon_name: "square-percent",
                 icon_bg_class: "bg-yellow-500/5",
                 icon_text_class: "text-yellow-500",
-                label: t(".import_portfolio"),
+                label: "Import portfolio / trades (CSV, Excel, PDF)",
                 enabled: has_accounts,
                 disabled_message: requires_account_message %>
             <% end %>
@@ -238,7 +267,7 @@
                 icon_name: "building",
                 icon_bg_class: "bg-violet-500/5",
                 icon_text_class: "text-violet-500",
-                label: t(".import_accounts"),
+                label: "Import accounts (CSV, Excel, PDF)",
                 enabled: true %>
             <% end %>
 

@@ -1,1 +1,1 @@
-authentication: <%= ENV["SKYLIGHT_AUTHENTICATION"] %>
+# Skylight external APM disabled in air-gapped local build.

@@ -1,7 +1,6 @@
-# Server middleware counts execution attempts, including retries and failures.
+# Job telemetry tracking disabled in this air-gapped local build.
 class JobUsageTracking
   def call(_worker, _job, _queue)
-    Usage.capture("job_served_daily")
     yield
   end
 end

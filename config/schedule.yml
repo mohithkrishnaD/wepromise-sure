@@ -138,9 +138,10 @@ refresh_maintained_goal_targets:
   queue: "scheduled"
   description: "Recomputes the floor of reserves expressed in months of expenses"
 
-backfill_account_logos:
-  cron: "30 3 * * *" # 3:30 AM every day
-  class: "AccountLogoBackfillJob"
-  active_job: true
-  queue: "scheduled"
-  description: "Fetches icons for accounts with an institution domain and no logo"
+# Disabled in air-gapped local build (manual logo upload remains available):
+# backfill_account_logos:
+#   cron: "30 3 * * *"
+#   class: "AccountLogoBackfillJob"
+#   active_job: true
+#   queue: "scheduled"
+#   description: "Fetches icons for accounts with an institution domain and no logo"

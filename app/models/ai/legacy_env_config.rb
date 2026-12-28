@@ -97,9 +97,9 @@ class Ai::LegacyEnvConfig
     reached = reachable_llm_models(llm)
     preferred = [ reached.first ].compact
     routes = LLM_FEATURES.index_with { |feature| route_list(feature, preferred) }
-    # PDF import uses only a model with `vision`, so OPENAI_SUPPORTS_PDF_PROCESSING=false, which
-    # takes `vision` away, keeps it off.
-    routes[:extract_pdf] = route_list(:extract_pdf, preferred.select { _1.capable?(:vision) }.map { pdf_model(_1) })
+    # PDF import uses any configured model with `vision` (enabling local chat + external PDF fallback),
+    # unless OPENAI_SUPPORTS_PDF_PROCESSING=false took `vision` away.
+    routes[:extract_pdf] = route_list(:extract_pdf, reached.select { _1.capable?(:vision) }.map { pdf_model(_1) })
     routes[:chat] = route_list(:chat, reached + [ agent_model ].compact)
     # Jev or the LLM, never both, so a Jev outage doesn't send a batch to the LLM; the shadow
     # route runs the other one.

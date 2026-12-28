@@ -4,9 +4,12 @@ import 'package:provider/provider.dart';
 import '../models/account.dart';
 import '../providers/auth_provider.dart';
 import '../providers/accounts_provider.dart';
+import '../providers/privacy_provider.dart';
 import '../providers/transactions_provider.dart';
+import '../services/app_update_service.dart';
 import '../services/log_service.dart';
 import '../services/preferences_service.dart';
+import '../utils/money_masker.dart';
 import '../widgets/account_card.dart';
 import '../widgets/connectivity_banner.dart';
 import '../widgets/net_worth_card.dart';
@@ -17,6 +20,8 @@ import '../theme/sure_colors.dart';
 import '../theme/sure_spacing.dart';
 import '../theme/sure_tokens.dart';
 import '../theme/sure_typography.dart';
+import 'auto_capture_screen.dart';
+import 'statement_import_screen.dart';
 import 'transaction_form_screen.dart';
 import 'transactions_list_screen.dart';
 import '../l10n/app_localizations.dart';
@@ -39,15 +44,18 @@ class DashboardScreenState extends State<DashboardScreen> {
   AccountFilter _accountFilter = AccountFilter.all;
   Set<String> _selectedCurrencies = {};
 
-  // Group by type state
+  // Group by type & display state
   bool _groupByType = false;
+  bool _indianNumbering = true;
   final Set<String> _collapsedGroups = {};
+  LaptopAppUpdate? _availableLaptopUpdate;
 
   @override
   void initState() {
     super.initState();
     _loadAccounts();
     _loadPreferences();
+    _checkLaptopAppUpdate();
 
     // Listen for sync completion to show success indicator
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -118,9 +126,22 @@ class DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _loadPreferences() async {
     final groupByType = await PreferencesService.instance.getGroupByType();
+    final indianNumbering =
+        await PreferencesService.instance.getIndianNumbering();
+    // Load accounts & sync preferences cleanly
     if (mounted) {
       setState(() {
         _groupByType = groupByType;
+        _indianNumbering = indianNumbering;
+      });
+    }
+  }
+
+  Future<void> _checkLaptopAppUpdate() async {
+    final update = await AppUpdateService().checkForLaptopUpdate();
+    if (mounted && update != null && update.hasNewerBuild) {
+      setState(() {
+        _availableLaptopUpdate = update;
       });
     }
   }
@@ -231,13 +252,28 @@ class DashboardScreenState extends State<DashboardScreen> {
     final isSmallAmount = amount.abs() < 1 && amount != 0;
     final formattedAmount = amount.toStringAsFixed(isSmallAmount ? 4 : 0);
 
-    // Split into integer and decimal parts
     final parts = formattedAmount.split('.');
-    final integerPart = parts[0].replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]},',
-    );
+    final rawInt = parts[0];
+    final isNeg = rawInt.startsWith('-');
+    final digits = isNeg ? rawInt.substring(1) : rawInt;
 
+    final String groupedDigits;
+    if (_indianNumbering && currency.toUpperCase() == 'INR' && digits.length > 3) {
+      final lastThree = digits.substring(digits.length - 3);
+      final rest = digits.substring(0, digits.length - 3);
+      final restGrouped = rest.replaceAllMapped(
+        RegExp(r'(\d)(?=(\d\d)+(?!\d))'),
+        (Match m) => '${m[1]},',
+      );
+      groupedDigits = '$restGrouped,$lastThree';
+    } else {
+      groupedDigits = digits.replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+        (Match m) => '${m[1]},',
+      );
+    }
+
+    final integerPart = '${isNeg ? '-' : ''}$groupedDigits';
     final finalAmount = parts.length > 1 ? '$integerPart.${parts[1]}' : integerPart;
     return '$symbol$finalAmount $currency';
   }
@@ -277,6 +313,8 @@ class DashboardScreenState extends State<DashboardScreen> {
 
   String _getCurrencySymbol(String currency) {
     switch (currency.toUpperCase()) {
+      case 'INR':
+        return '₹';
       case 'USD':
         return '\$';
       case 'TWD':
@@ -298,14 +336,253 @@ class DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  Future<void> _handleAccountTap(Account account) async {
+  List<Account> _writableAccounts(AccountsProvider accountsProvider) {
+    final preferred = accountsProvider.accounts
+        .where(
+          (a) =>
+              a.accountType == 'depository' || a.accountType == 'credit_card',
+        )
+        .toList();
+    return preferred.isNotEmpty ? preferred : accountsProvider.accounts;
+  }
+
+  Future<void> _openQuickAddTransaction(
+    AccountsProvider accountsProvider, {
+    Account? initialAccount,
+  }) async {
+    final writable = _writableAccounts(accountsProvider);
+    if (writable.isEmpty) return;
+
+    Account? selected = initialAccount;
+    if (selected == null && writable.length == 1) {
+      selected = writable.first;
+    } else if (selected == null) {
+      final palette = SureColors.of(context).palette;
+      selected = await showModalBottomSheet<Account>(
+        context: context,
+        builder: (sheetContext) {
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Text(
+                    'Select Bank Account or Credit Card',
+                    style: Theme.of(sheetContext)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: writable.length,
+                    itemBuilder: (context, index) {
+                      final acc = writable[index];
+                      return ListTile(
+                        leading: Icon(
+                          acc.accountType == 'credit_card'
+                              ? Icons.credit_card
+                              : Icons.account_balance,
+                          color: palette.textPrimary,
+                        ),
+                        title: Text(acc.name),
+                        subtitle: Text(acc.displayAccountType),
+                        trailing: Text(
+                          '${acc.balance} ${acc.currency}',
+                          style: TextStyle(color: palette.textSecondary),
+                        ),
+                        onTap: () => Navigator.pop(sheetContext, acc),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    if (selected == null || !mounted) return;
+    await _handleAccountTap(selected, availableAccounts: writable);
+  }
+
+  Widget _buildQuickAccountsAndCardsStrip(
+    AccountsProvider accountsProvider,
+    SureTokenPalette palette,
+    bool hideAmounts,
+  ) {
+    final writable = _writableAccounts(accountsProvider);
+    final creditCards = accountsProvider.accounts
+        .where((a) => a.accountType == 'credit_card')
+        .toList();
+
+    if (writable.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        SureSpacing.xl,
+        SureSpacing.sm,
+        SureSpacing.xl,
+        SureSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _openQuickAddTransaction(accountsProvider),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Quick Add'),
+                ),
+              ),
+              const SizedBox(width: SureSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const AutoCaptureScreen(),
+                      ),
+                    );
+                    if (mounted) {
+                      await _loadAccounts();
+                    }
+                  },
+                  icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                  label: const Text('UPI Alerts'),
+                ),
+              ),
+              const SizedBox(width: SureSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const StatementImportScreen(),
+                      ),
+                    );
+                    if (mounted) {
+                      await _loadAccounts();
+                    }
+                  },
+                  icon: const Icon(Icons.upload_file_outlined, size: 18),
+                  label: const Text('Import'),
+                ),
+              ),
+            ],
+          ),
+          if (creditCards.isNotEmpty) ...[
+            const SizedBox(height: SureSpacing.md),
+            Text(
+              'Credit Cards',
+              style: TextStyle(
+                fontSize: SureTypography.sm,
+                fontWeight: FontWeight.w600,
+                color: palette.textSecondary,
+              ),
+            ),
+            const SizedBox(height: SureSpacing.sm),
+            SizedBox(
+              height: 102,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: creditCards.length,
+                separatorBuilder: (_, __) => const SizedBox(width: SureSpacing.md),
+                itemBuilder: (context, index) {
+                  final card = creditCards[index];
+                  return InkWell(
+                    onTap: () => _openQuickAddTransaction(
+                      accountsProvider,
+                      initialAccount: card,
+                    ),
+                    borderRadius: BorderRadius.circular(SureTokens.radiusLg),
+                    child: Container(
+                      width: 200,
+                      padding: const EdgeInsets.all(SureSpacing.lg),
+                      decoration: BoxDecoration(
+                        color: palette.container,
+                        borderRadius: BorderRadius.circular(SureTokens.radiusLg),
+                        border: Border.all(color: palette.borderPrimary),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              SureIcon(
+                                SureIcons.creditCard,
+                                size: 16,
+                                color: palette.textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  card.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            '${MoneyMasker.mask(card.balance, hidden: hideAmounts)} ${card.currency}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'Tap for + Card Spend',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: palette.link,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleAccountTap(
+    Account account, {
+    List<Account>? availableAccounts,
+  }) async {
     final l = AppLocalizations.of(context);
     final palette = SureColors.of(context).palette;
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => TransactionFormScreen(account: account),
+      builder: (context) => TransactionFormScreen(
+        account: account,
+        availableAccounts: availableAccounts,
+      ),
     );
 
     // Refresh accounts if transaction was created successfully
@@ -378,11 +655,58 @@ class DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final palette = SureColors.of(context).palette;
+    final hideAmounts = context.watch<PrivacyProvider>().hidden;
+    final accountsForFab = context.watch<AccountsProvider>();
 
     return Scaffold(
+      floatingActionButton: accountsForFab.accounts.isEmpty
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openQuickAddTransaction(accountsForFab),
+              icon: const Icon(Icons.add),
+              label: const Text('Quick Add'),
+            ),
       body: Column(
         children: [
           const ConnectivityBanner(),
+          if (_availableLaptopUpdate != null)
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SureSpacing.xl,
+                vertical: SureSpacing.sm,
+              ),
+              color: palette.info.withValues(alpha: 0.12),
+              child: Row(
+                children: [
+                  Icon(Icons.system_update, size: 18, color: palette.info),
+                  const SizedBox(width: SureSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'New app build v${_availableLaptopUpdate!.version} (${_availableLaptopUpdate!.sizeLabel}) on laptop Wi-Fi',
+                      style: TextStyle(
+                        color: palette.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => AppUpdateService().openDownloadInBrowser(
+                      _availableLaptopUpdate!.downloadUrl,
+                    ),
+                    child: const Text('Update'),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () async {
+                      final sha = _availableLaptopUpdate!.sha256;
+                      setState(() => _availableLaptopUpdate = null);
+                      await AppUpdateService().dismissForSha(sha);
+                    },
+                  ),
+                ],
+              ),
+            ),
           if (_showSyncSuccess)
             AnimatedOpacity(
               opacity: _showSyncSuccess ? 1.0 : 0.0,
@@ -511,6 +835,15 @@ class DashboardScreenState extends State<DashboardScreen> {
                     formatAmount: _formatAmount,
                     netWorthFormatted: accountsProvider.netWorthFormatted,
                     isStale: accountsProvider.isBalanceSheetStale,
+                  ),
+                ),
+
+                // Multi-account Quick Add & Credit Cards Summary strip
+                SliverToBoxAdapter(
+                  child: _buildQuickAccountsAndCardsStrip(
+                    accountsProvider,
+                    palette,
+                    hideAmounts,
                   ),
                 ),
 

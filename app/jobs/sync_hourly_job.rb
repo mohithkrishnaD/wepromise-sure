@@ -8,6 +8,8 @@ class SyncHourlyJob < ApplicationJob
   ].freeze
 
   def perform
+    return unless AirGapPolicy.external_network_allowed?
+
     Rails.logger.info("Starting hourly sync")
     HOURLY_SYNCABLES.each do |syncable_class|
       sync_items(syncable_class)

@@ -10,10 +10,10 @@
   <% if toolbar %>
     <%= form_with url: imports_path, method: :post, class: "hidden", data: { drag_and_drop_import_target: "form", turbo: false } do |f| %>
       <%= f.hidden_field "import[type]", value: "TransactionImport" %>
-      <%= f.file_field "import[import_file]", class: "hidden", data: { drag_and_drop_import_target: "input" }, accept: ".csv" %>
+      <%= f.file_field "import[import_file]", class: "hidden", data: { drag_and_drop_import_target: "input" }, accept: ".csv,.xlsx,.xls,.pdf" %>
     <% end %>
 
-    <%= render "imports/drag_drop_overlay", title: t(".drag_drop_title"), subtitle: t(".drag_drop_subtitle") %>
+    <%= render "imports/drag_drop_overlay", title: t(".drag_drop_title", default: "Drop statement to import"), subtitle: t(".drag_drop_subtitle", default: "Supports .csv, .xlsx, .xls, and .pdf files") %>
 
     <%= render "transactions/searches/search" %>
   <% else %>

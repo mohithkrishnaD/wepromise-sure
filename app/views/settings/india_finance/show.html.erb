@@ -1,0 +1,189 @@
+<%= content_for :page_title, "India Cards & Cashflow" %>
+
+<% fmt = ->(amt) { IndianFinance::NumberFormatter.format_inr(amt, indian_grouping: @indian_numbering) } %>
+
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-medium text-primary">India Cards &amp; Cashflow</h1>
+      <p class="text-sm text-secondary mt-1">
+        Credit card cycles, Safe-to-Spend upcoming bills, No-Cost/Card EMI estimator, sinking funds, and editable Indian UPI merchant rules — 100% local.
+      </p>
+    </div>
+
+    <%= form_with url: toggle_numbering_settings_india_finance_path, method: :patch, class: "flex items-center gap-2" do %>
+      <input type="hidden" name="indian_numbering_enabled" value="<%= @indian_numbering ? '0' : '1' %>">
+      <button type="submit" class="px-3 py-1.5 rounded-lg border border-alpha-black-10 bg-container text-xs font-medium text-primary">
+        Grouping: <%= @indian_numbering ? "Indian (12,34,567)" : "International (1,234,567)" %> — Switch
+      </button>
+    <% end %>
+  </div>
+
+  <!-- Financial Year Summary Banner -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 flex flex-wrap gap-6 text-sm">
+    <div>
+      <span class="text-xs text-secondary block">Current FY (Apr–Mar)</span>
+      <span class="font-medium text-primary"><%= @fy_current.start_date %> → <%= @fy_current.end_date %></span>
+    </div>
+    <div>
+      <span class="text-xs text-secondary block">Previous FY (Apr–Mar)</span>
+      <span class="font-medium text-primary"><%= @fy_last.start_date %> → <%= @fy_last.end_date %></span>
+    </div>
+    <div class="ml-auto flex items-center">
+      <%= link_to "View Cash Flow (FY)", transactions_path(start_date: @fy_current.start_date, end_date: @fy_current.end_date), class: "text-xs font-medium text-primary underline" %>
+    </div>
+  </div>
+
+  <!-- Safe to Spend (Next 30 Days) -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-medium text-primary">Safe to Spend (Next 30 Days)</h2>
+      <span class="text-xs text-secondary">Liquid Cash − Upcoming Bills / Card Dues</span>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="rounded-lg bg-container-inset p-3">
+        <span class="text-xs text-secondary block">Liquid Cash Balance</span>
+        <span class="text-lg font-semibold text-primary tabular-nums"><%= fmt.call(@safe_to_spend[:liquid_balance]) %></span>
+      </div>
+      <div class="rounded-lg bg-container-inset p-3">
+        <span class="text-xs text-secondary block">Upcoming 30d Bills</span>
+        <span class="text-lg font-semibold text-red-600 tabular-nums">− <%= fmt.call(@safe_to_spend[:upcoming_bills_total]) %></span>
+      </div>
+      <div class="rounded-lg bg-container-inset p-3">
+        <span class="text-xs text-secondary block">Safe to Spend</span>
+        <span class="text-lg font-semibold <%= @safe_to_spend[:safe_to_spend] >= 0 ? 'text-green-700' : 'text-red-600' %> tabular-nums"><%= fmt.call(@safe_to_spend[:safe_to_spend]) %></span>
+      </div>
+    </div>
+
+    <% if @safe_to_spend[:bills].any? %>
+      <div class="divide-y divide-alpha-black-10 text-sm">
+        <% @safe_to_spend[:bills].each do |bill| %>
+          <div class="py-2 flex items-center justify-between">
+            <span><%= bill[:label] %> <span class="text-xs text-secondary">(due <%= bill[:due_date] %>)</span></span>
+            <span class="font-medium tabular-nums"><%= fmt.call(bill[:amount]) %></span>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-xs text-secondary">No upcoming credit card dues or recurring bills detected in the next 30 days.</p>
+    <% end %>
+  </div>
+
+  <!-- Credit Card Billing Cycle Snapshot -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3">
+    <h2 class="text-sm font-medium text-primary">Credit Card Billing Cycles</h2>
+    <% if @cards.any? %>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <% @cards.each do |card| %>
+          <div class="rounded-lg bg-container-inset p-3 space-y-1 text-sm">
+            <div class="flex items-center justify-between">
+              <span class="font-medium text-primary"><%= card[:name] %></span>
+              <% if card[:days_until_due] %>
+                <span class="text-xs px-2 py-0.5 rounded bg-container text-secondary">Due in <%= card[:days_until_due] %>d</span>
+              <% end %>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs text-secondary pt-1">
+              <span>Balance: <strong class="text-primary tabular-nums"><%= fmt.call(card[:balance]) %></strong></span>
+              <span>Unbilled: <strong class="text-primary tabular-nums"><%= fmt.call(card[:unbilled_spend]) %></strong></span>
+              <span>Statement Due: <strong class="text-primary tabular-nums"><%= card[:statement_balance] ? fmt.call(card[:statement_balance]) : "—" %></strong></span>
+              <span>Min Due (est.): <strong class="text-primary tabular-nums"><%= fmt.call(card[:minimum_due]) %></strong></span>
+              <% if card[:utilization_percent] %>
+                <span>Utilization: <strong class="text-primary"><%= card[:utilization_percent] %>%</strong></span>
+              <% end %>
+              <% if card[:next_due_date] %>
+                <span>Next Due: <strong class="text-primary"><%= card[:next_due_date] %></strong></span>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-xs text-secondary">No credit card accounts found yet. Add a Credit Card account with statement close day and due day to track cycles here.</p>
+    <% end %>
+  </div>
+
+  <!-- EMI / No-Cost EMI Calculator -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-4">
+    <h2 class="text-sm font-medium text-primary">Card / No-Cost EMI Estimator</h2>
+    <%= form_with url: settings_india_finance_path, method: :get, class: "grid grid-cols-2 md:grid-cols-5 gap-3 items-end text-sm" do %>
+      <div>
+        <label class="text-xs text-secondary block mb-1">Principal (₹)</label>
+        <input type="number" step="0.01" name="emi_principal" value="<%= params[:emi_principal].presence || 60000 %>" class="w-full rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      </div>
+      <div>
+        <label class="text-xs text-secondary block mb-1">Annual Rate (%)</label>
+        <input type="number" step="0.01" name="emi_rate" value="<%= params[:emi_rate].presence || 0 %>" class="w-full rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      </div>
+      <div>
+        <label class="text-xs text-secondary block mb-1">Months</label>
+        <input type="number" name="emi_months" value="<%= params[:emi_months].presence || 6 %>" class="w-full rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      </div>
+      <div>
+        <label class="text-xs text-secondary block mb-1">Proc. Fee (₹)</label>
+        <input type="number" step="0.01" name="emi_fee" value="<%= params[:emi_fee].presence || 199 %>" class="w-full rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      </div>
+      <div>
+        <button type="submit" class="w-full px-3 py-1.5 rounded-lg bg-primary text-white text-sm font-medium">Calculate</button>
+      </div>
+    <% end %>
+
+    <% if @emi_schedule %>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div class="rounded-lg bg-container-inset p-2.5">Monthly EMI: <strong class="block text-sm text-primary tabular-nums"><%= fmt.call(@emi_schedule.monthly_emi) %></strong></div>
+        <div class="rounded-lg bg-container-inset p-2.5">Total Interest: <strong class="block text-sm text-primary tabular-nums"><%= fmt.call(@emi_schedule.total_interest) %></strong></div>
+        <div class="rounded-lg bg-container-inset p-2.5">GST (18%): <strong class="block text-sm text-primary tabular-nums"><%= fmt.call(@emi_schedule.total_gst) %></strong></div>
+        <div class="rounded-lg bg-container-inset p-2.5">Total Payable: <strong class="block text-sm text-primary tabular-nums"><%= fmt.call(@emi_schedule.total_payable) %></strong></div>
+      </div>
+    <% end %>
+  </div>
+
+  <!-- Sinking Funds -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-4">
+    <h2 class="text-sm font-medium text-primary">Sinking Funds (Annual Envelopes)</h2>
+    <div class="space-y-2">
+      <% @sinking_funds.each do |fund| %>
+        <div class="rounded-lg bg-container-inset p-3 space-y-2 text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-medium text-primary"><%= fund["name"] %></span>
+              <span class="text-xs text-secondary ml-2">Due <%= fund["due_date"] %> · Need <%= fmt.call(fund["monthly_needed"]) %>/mo (<%= fund["months_left"] %> mo left)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <%= form_with url: update_fund_settings_india_finance_path, method: :patch, class: "flex items-center gap-1" do %>
+                <input type="hidden" name="id" value="<%= fund['id'] %>">
+                <input type="number" step="0.01" name="saved_amount" value="<%= fund['saved_amount'] %>" class="w-24 rounded border border-alpha-black-10 px-2 py-1 text-xs bg-container text-primary">
+                <button type="submit" class="px-2 py-1 rounded bg-container border border-alpha-black-10 text-xs">Save</button>
+              <% end %>
+              <%= button_to "Remove", delete_fund_settings_india_finance_path(id: fund["id"]), method: :delete, class: "text-xs text-red-600" %>
+            </div>
+          </div>
+          <div class="h-2 rounded-full bg-container overflow-hidden">
+            <div class="h-full bg-primary" style="width: <%= fund['progress_percent'] %>%"></div>
+          </div>
+          <div class="text-xs text-secondary flex justify-between tabular-nums">
+            <span>Saved: <%= fmt.call(fund["saved_amount"]) %> (<%= fund["progress_percent"] %>%)</span>
+            <span>Target: <%= fmt.call(fund["target_amount"]) %></span>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <%= form_with url: create_fund_settings_india_finance_path, method: :post, class: "grid grid-cols-1 md:grid-cols-4 gap-2 text-xs" do %>
+      <input type="text" name="name" placeholder="New goal (e.g. Health Insurance)" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="number" step="0.01" name="target_amount" placeholder="Target ₹" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="date" name="due_date" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Add Sinking Fund</button>
+    <% end %>
+  </div>
+
+  <!-- Indian UPI Merchant Rules Starter Pack -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h2 class="text-sm font-medium text-primary">Indian UPI &amp; Merchant Rules Starter Pack</h2>
+      <p class="text-xs text-secondary mt-1">
+        Adds 14 editable auto-tag rules for Swiggy, Zomato, Zepto, Blinkit, IRCTC, FASTag, Amazon, Flipkart, CRED, Razorpay, BharatPe, <code>@ybl</code>, <code>@okhdfcbank</code>, and <code>@paytm</code>.
+      </p>
+    </div>
+    <%= button_to "Install Editable UPI Rules", seed_rules_settings_india_finance_path, method: :post, class: "px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium" %>
+  </div>
+</div>

@@ -20,22 +20,15 @@ class ConfigurationHealth::OptionalServices
   end
 
   def langfuse
-    environment_service(:langfuse, LANGFUSE_KEYS)
+    service(:langfuse, :disabled)
   end
 
   def sentry
-    config = Sentry.configuration
-    return service(:sentry, :not_configured) unless config&.dsn.present?
-    return service(:sentry, :disabled, notes: [ :environment_disabled ]) unless config.enabled_in_current_env?
-
-    service(:sentry, :configured)
+    service(:sentry, :disabled)
   end
 
   def skylight
-    if ENV["SKYLIGHT_ENABLED"]&.match?(/\Afalse\z/i)
-      return service(:skylight, :disabled, notes: [ :explicitly_disabled ])
-    end
-    environment_service(:skylight, %w[SKYLIGHT_AUTHENTICATION], intended: ENV["SKYLIGHT_ENABLED"].present?)
+    service(:skylight, :disabled, notes: [ :explicitly_disabled ])
   end
 
   def stripe
@@ -48,31 +41,11 @@ class ConfigurationHealth::OptionalServices
   end
 
   def posthog
-    # Use the boot-loaded values also used by the shared head and feedback helper.
-    # The server client is not gated by the browser's production/development rule.
-    config = Rails.configuration.x.posthog
-    status = if config.api_key.blank?
-      :not_configured
-    elsif config.host.blank?
-      :incomplete
-    else
-      :configured
-    end
-    browser_enabled = config.browser_enabled?
-    notes = browser_enabled ? [] : [ :browser_analytics_disabled ]
-    if Rails.application.config.app_mode.self_hosted?
-      notes << (browser_enabled && config.feedback_enabled ? :shared_feedback_configured : :shared_feedback_disabled)
-    end
-    settings = status == :incomplete ? %w[POSTHOG_HOST] : []
-    service(:posthog, status, settings: settings, notes: notes)
+    service(:posthog, :disabled, notes: [ :browser_analytics_disabled, :shared_feedback_disabled ])
   end
 
   def logtail
-    result = environment_service(:logtail, LOGTAIL_KEYS)
-    return result unless result.status == :configured
-    return service(:logtail, :disabled, notes: [ :production_only ]) unless Rails.env.production?
-
-    result
+    service(:logtail, :disabled)
   end
 
   private

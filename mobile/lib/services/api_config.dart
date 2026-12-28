@@ -4,11 +4,9 @@ import '../models/custom_proxy_header.dart';
 import 'custom_proxy_headers_service.dart';
 
 class ApiConfig {
-  // Base URL for the API - can be changed to point to different environments
-  // For local development, use: http://10.0.2.2:3000 (Android emulator)
-  // For iOS simulator, use: http://localhost:3000
-  // For production, use your actual server URL
-  static const String _defaultBaseUrl = 'https://demo.sure.am';
+  // Air-gapped local build: no default remote backend URL.
+  // Users enter their own laptop/LAN/Tailscale server URL on first launch.
+  static const String _defaultBaseUrl = '';
   static const String _backendUrlKey = 'backend_url';
   static String _baseUrl = _defaultBaseUrl;
 
@@ -97,16 +95,12 @@ class ApiConfig {
         return true;
       }
 
-      // Seed first launch with the active development backend so the app can
-      // go straight to login while still letting users override it later.
       _baseUrl = _defaultBaseUrl;
-      await prefs.setString(_backendUrlKey, _defaultBaseUrl);
       _customProxyHeaders = await CustomProxyHeadersService.instance.loadHeaders();
-      return true;
+      return false;
     } catch (e) {
-      // If initialization fails, keep the default URL
       _baseUrl = _defaultBaseUrl;
-      return true;
+      return false;
     }
   }
 

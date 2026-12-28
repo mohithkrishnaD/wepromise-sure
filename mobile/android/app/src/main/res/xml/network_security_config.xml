@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Allows the personal self-hosted Flutter APK to connect to your laptop server
+  over plain HTTP on your local Wi-Fi / Tailscale IP (since router DHCP IPs
+  can vary and Android 9+ blocks cleartext HTTP by default).
+  For stricter security if you assign your laptop a static IP or Tailscale
+  HTTPS domain, replace <base-config> with a <domain-config> listing only
+  your server IP/host (see GUIDE.md).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

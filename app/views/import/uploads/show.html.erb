@@ -120,20 +120,20 @@
   </div>
 
 <% else %>
-  <%# ── Standard CSV upload ── %>
+  <%# ── Multi-format File Upload (.csv, .xlsx, .xls, .pdf) ── %>
   <div class="space-y-4" data-controller="drag-and-drop-import">
     <!-- Overlay -->
-    <%= render "imports/drag_drop_overlay", title: t(".drop_csv_title"), subtitle: t(".drop_csv_subtitle") %>
+    <%= render "imports/drag_drop_overlay", title: "Drop your statement file", subtitle: "Supports .csv, .xlsx, .xls, and .pdf files" %>
 
     <div class="space-y-4 mx-auto max-w-md">
       <div class="text-center space-y-2">
-        <h1 class="text-3xl text-primary font-medium"><%= t(".title") %></h1>
-        <p class="text-secondary text-sm"><%= t(".description") %></p>
+        <h1 class="text-3xl text-primary font-medium">Upload Statement File</h1>
+        <p class="text-secondary text-sm">Import transactions or data from .csv, .xlsx, .xls, or .pdf (including password-protected PDFs)</p>
       </div>
 
       <%= render DS::Tabs.new(active_tab: params[:tab] || "csv-upload", url_param_key: "tab", testid: "import-tabs") do |tabs| %>
         <% tabs.with_nav do |nav| %>
-          <% nav.with_btn(id: "csv-upload", label: t(".upload_csv_tab")) %>
+          <% nav.with_btn(id: "csv-upload", label: "Upload File (PDF / Excel / CSV)") %>
           <% nav.with_btn(id: "csv-paste", label: t(".copy_paste_tab")) %>
         <% end %>
 
@@ -145,12 +145,14 @@
               <%= form.select :account_id, Current.user.accessible_accounts.visible.alphabetically.pluck(:name, :id), { label: t(".account_optional_label"), include_blank: t(".multi_account_import"), selected: @import.account_id } %>
             <% end %>
 
+            <%= form.password_field :pdf_password, label: t(".pdf_password_label", default: "PDF password (if uploading an encrypted PDF)"), placeholder: t(".pdf_password_placeholder", default: "Leave blank for CSV / Excel / unencrypted PDF"), autocomplete: "off" %>
+
             <label for="import_import_file_csv" class="flex flex-col items-center justify-center w-full h-64 border border-secondary border-dashed rounded-xl cursor-pointer" data-controller="file-upload" data-file-upload-target="uploadArea">
               <div class="flex flex-col items-center justify-center pt-5 pb-6">
                 <div data-file-upload-target="uploadText" class="flex flex-col items-center">
                   <%= icon("plus", size: "lg", class: "mb-4 mx-auto") %>
                   <p class="mb-2 text-md text-gray text-center">
-                    <span class="font-medium text-primary"><%= t(".browse") %></span> <%= t(".csv_file_prompt") %>
+                    <span class="font-medium text-primary"><%= t(".browse") %></span> <%= t(".csv_excel_pdf_prompt", default: "or drop .csv, .xlsx, .xls, or .pdf here") %>
                   </p>
                 </div>
 
@@ -161,11 +163,11 @@
                   <p class="text-md font-medium text-primary"></p>
                 </div>
 
-                <%= form.file_field :import_file, id: "import_import_file_csv", class: "hidden", "data-auto-submit-form-target": "auto", "data-file-upload-target": "input", "data-drag-and-drop-import-target": "input" %>
+                <%= form.file_field :import_file, id: "import_import_file_csv", accept: ".csv,.xlsx,.xls,.pdf", class: "hidden", "data-auto-submit-form-target": "auto", "data-file-upload-target": "input", "data-drag-and-drop-import-target": "input" %>
               </div>
             </label>
 
-            <%= form.submit t(".upload_csv_button"), disabled: @import.complete? %>
+            <%= form.submit "Upload & Parse File", disabled: @import.complete? %>
           <% end %>
         <% end %>
 
@@ -183,7 +185,7 @@
                          placeholder: t(".paste_csv_placeholder"),
                          "data-auto-submit-form-target": "auto" %>
 
-            <%= form.submit t(".upload_csv_button"), disabled: @import.complete? %>
+            <%= form.submit "Upload & Parse File", disabled: @import.complete? %>
           <% end %>
         <% end %>
       <% end %>

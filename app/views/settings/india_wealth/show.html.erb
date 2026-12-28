@@ -1,0 +1,166 @@
+<%= content_for :page_title, "India Wealth & Splits" %>
+
+<% fmt = ->(amt) { IndianFinance::NumberFormatter.format_inr(amt, indian_grouping: @indian_numbering) } %>
+
+<div class="space-y-6">
+  <div>
+    <h1 class="text-xl font-medium text-primary">India Wealth &amp; Splits</h1>
+    <p class="text-sm text-secondary mt-1">
+      Local CAMS/KFintech CAS PDF parser, Zerodha/Groww/Upstox STCG vs LTCG tax buckets, FD/RD/PPF/EPF/NPS/Gold tracker, and Splitwise-free Friend Splits — zero broker API keys or cloud uploads.
+    </p>
+  </div>
+
+  <!-- 1. CAMS / KFintech CAS PDF Analyzer -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3">
+    <h2 class="text-sm font-medium text-primary">CAMS / KFintech CAS PDF Analyzer (Password-Protected)</h2>
+    <%= form_with url: parse_cas_settings_india_wealth_path, method: :post, multipart: true, class: "grid grid-cols-1 md:grid-cols-3 gap-3 items-end text-xs" do %>
+      <div>
+        <label class="text-secondary block mb-1">CAS PDF File</label>
+        <input type="file" name="cas_file" accept=".pdf" required class="w-full text-xs">
+      </div>
+      <div>
+        <label class="text-secondary block mb-1">PDF Password (e.g. PAN / DOB, optional)</label>
+        <input type="password" name="cas_password" placeholder="Optional password" class="w-full rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      </div>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Analyze CAS Locally</button>
+    <% end %>
+
+    <% if @cas_folios.present? %>
+      <div class="overflow-x-auto pt-2">
+        <table class="w-full text-xs text-left">
+          <thead class="text-secondary border-b border-alpha-black-10">
+            <tr><th class="py-1.5">Folio</th><th>Scheme</th><th class="text-right">Units</th><th class="text-right">Cost</th><th class="text-right">Value</th><th class="text-right">Gain</th></tr>
+          </thead>
+          <tbody class="divide-y divide-alpha-black-10 tabular-nums">
+            <% @cas_folios.each do |f| %>
+              <tr>
+                <td class="py-1.5"><%= f[:folio] %></td>
+                <td><%= f[:scheme] || "Mutual Fund" %></td>
+                <td class="text-right"><%= f[:units] %></td>
+                <td class="text-right"><%= fmt.call(f[:cost_value]) %></td>
+                <td class="text-right"><%= fmt.call(f[:market_value]) %></td>
+                <td class="text-right font-medium"><%= fmt.call(f[:unrealized_gain]) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  </div>
+
+  <!-- 2. Zerodha / Groww / Upstox STCG vs LTCG -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3">
+    <h2 class="text-sm font-medium text-primary">Zerodha / Groww / Upstox Tax Bucket Analyzer (CSV / Excel)</h2>
+    <%= form_with url: parse_broker_settings_india_wealth_path, method: :post, multipart: true, class: "flex flex-wrap gap-3 items-end text-xs" do %>
+      <div>
+        <label class="text-secondary block mb-1">Tradebook / Holdings File (.csv, .xls, .xlsx)</label>
+        <input type="file" name="broker_file" accept=".csv,.xls,.xlsx" required class="text-xs">
+      </div>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Compute STCG / LTCG</button>
+    <% end %>
+
+    <% if @broker_summary %>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 tabular-nums">
+        <div class="rounded-lg bg-container-inset p-2.5">Total Invested: <strong class="block text-sm text-primary"><%= fmt.call(@broker_summary[:total_invested]) %></strong></div>
+        <div class="rounded-lg bg-container-inset p-2.5">STCG (&lt; 365d): <strong class="block text-sm text-primary"><%= fmt.call(@broker_summary[:stcg_gain]) %></strong></div>
+        <div class="rounded-lg bg-container-inset p-2.5">LTCG (≥ 365d): <strong class="block text-sm text-primary"><%= fmt.call(@broker_summary[:ltcg_gain]) %></strong></div>
+      </div>
+    <% end %>
+  </div>
+
+  <!-- 3. Fixed Income & Gold Tracker -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-4">
+    <h2 class="text-sm font-medium text-primary">Fixed Income &amp; Gold Tracker (FD / RD / PPF / EPF / NPS / SGB / Gold)</h2>
+    <% if @assets.any? %>
+      <div class="divide-y divide-alpha-black-10 text-xs">
+        <% @assets.each do |a| %>
+          <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="px-1.5 py-0.5 rounded bg-container-inset text-secondary font-medium mr-1"><%= a["asset_type"] %></span>
+              <span class="font-medium text-primary"><%= a["name"] %></span>
+              <span class="text-secondary ml-2"><%= a["annual_rate_percent"] %>% p.a. · Started <%= a["start_date"] %><%= a["maturity_date"] ? " · Matures #{a['maturity_date']}" : "" %></span>
+            </div>
+            <div class="flex items-center gap-3 tabular-nums">
+              <span>Current: <strong class="text-primary"><%= fmt.call(a["current_value"]) %></strong></span>
+              <span>Maturity: <strong class="text-primary"><%= fmt.call(a["maturity_value"]) %></strong></span>
+              <%= button_to "Remove", delete_asset_settings_india_wealth_path(id: a["id"]), method: :delete, class: "text-red-600" %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-xs text-secondary">No fixed-income or gold entries yet.</p>
+    <% end %>
+
+    <%= form_with url: create_asset_settings_india_wealth_path, method: :post, class: "grid grid-cols-2 md:grid-cols-6 gap-2 text-xs" do %>
+      <input type="text" name="name" placeholder="Name (e.g. HDFC FD)" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <select name="asset_type" class="rounded-lg border border-alpha-black-10 px-2 py-1.5 bg-container text-primary">
+        <% IndianWealth::FixedIncomeTracker::ASSET_TYPES.each do |t| %>
+          <option value="<%= t %>"><%= t %></option>
+        <% end %>
+      </select>
+      <input type="number" step="0.01" name="principal" placeholder="Principal ₹" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="number" step="0.01" name="annual_rate_percent" placeholder="Rate %" value="7.0" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="date" name="start_date" value="<%= Date.today %>" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Add Asset</button>
+    <% end %>
+  </div>
+
+  <!-- 4. Splitwise-Free Friend & Trip Splits -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-4">
+    <h2 class="text-sm font-medium text-primary">Friend &amp; Trip Splits (Splitwise-Free)</h2>
+
+    <% if @net_balances.any? %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+        <% @net_balances.each do |nb| %>
+          <div class="rounded-lg bg-container-inset p-3 flex items-center justify-between gap-2">
+            <div>
+              <span class="font-medium text-primary block"><%= nb[:name] %></span>
+              <span class="<%= nb[:net] >= 0 ? 'text-green-700' : 'text-red-600' %> tabular-nums">
+                <%= nb[:net] >= 0 ? "Owes you #{fmt.call(nb[:net])}" : "You owe #{fmt.call(nb[:net].abs)}" %>
+              </span>
+            </div>
+            <% if nb[:net].negative? && nb[:upi].present? %>
+              <% upi_url = IndianWealth::FriendSplits.upi_settlement_link(friend_name: nb[:name], amount: nb[:net].abs, upi_id: nb[:upi]) %>
+              <a href="<%= upi_url %>" class="px-2 py-1 rounded bg-primary text-white font-medium">UPI Pay</a>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% if @splits.any? %>
+      <div class="divide-y divide-alpha-black-10 text-xs">
+        <% @splits.each do |s| %>
+          <div class="py-2 flex flex-wrap items-center justify-between gap-2 <%= s['settled'] ? 'opacity-60' : '' %>">
+            <div>
+              <span class="font-medium text-primary"><%= s["description"] %></span>
+              <span class="text-secondary ml-1">with <%= s["friend_name"] %> (<%= s["date"] %>)</span>
+            </div>
+            <div class="flex items-center gap-3 tabular-nums">
+              <span><%= s["direction"] == "i_owe_them" ? "You owe" : "They owe" %> <strong><%= fmt.call(s["friend_share"]) %></strong></span>
+              <% unless s["settled"] %>
+                <%= button_to "Settle", settle_split_settings_india_wealth_path(id: s["id"]), method: :patch, class: "text-green-700 font-medium" %>
+              <% else %>
+                <span class="text-secondary">Settled</span>
+              <% end %>
+              <%= button_to "Remove", delete_split_settings_india_wealth_path(id: s["id"]), method: :delete, class: "text-red-600" %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%= form_with url: create_split_settings_india_wealth_path, method: :post, class: "grid grid-cols-2 md:grid-cols-6 gap-2 text-xs" do %>
+      <input type="text" name="description" placeholder="Expense (e.g. Dinner)" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="text" name="friend_name" placeholder="Friend name" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="number" step="0.01" name="total_amount" placeholder="Total ₹" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="number" step="0.01" name="friend_share" placeholder="Share ₹" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <select name="direction" class="rounded-lg border border-alpha-black-10 px-2 py-1.5 bg-container text-primary">
+        <option value="they_owe_me">They owe me</option>
+        <option value="i_owe_them">I owe them</option>
+      </select>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Add Split</button>
+    <% end %>
+  </div>
+</div>

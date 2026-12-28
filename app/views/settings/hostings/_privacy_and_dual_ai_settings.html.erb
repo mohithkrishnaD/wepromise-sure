@@ -1,0 +1,48 @@
+<div class="rounded-xl bg-container-inset p-4 space-y-4 border border-alpha-black-10">
+  <div>
+    <h3 class="text-sm font-medium text-primary">AI Privacy Masker &amp; Dual-AI Allowlist</h3>
+    <p class="text-xs text-secondary mt-1">
+      Automatically strips account numbers, card last-4 digits, UPI VPAs, PAN/Aadhaar, emails, phone numbers, and family/account names before text reaches any LLM, and restores account labels locally in your answer.
+    </p>
+  </div>
+
+  <%= styled_form_with model: Setting.new,
+                       url: settings_hosting_path,
+                       method: :patch,
+                       class: "space-y-4" do |form| %>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <%= form.select :ai_privacy_mask_mode,
+                      [
+                        [ "Always mask sensitive data (Local + External AI)", "always" ],
+                        [ "Mask only when sending to External Cloud AI", "external_only" ],
+                        [ "Off (no masking)", "off" ]
+                      ],
+                      { selected: ENV["AI_PRIVACY_MASK_MODE"].presence || Setting.ai_privacy_mask_mode || "always",
+                        label: "AI Privacy Masking Mode" } %>
+
+      <%= form.text_field :ai_external_allowed_hosts,
+                          value: Setting.ai_external_allowed_hosts,
+                          label: "Allowed External AI Domains (Air-Gap Allowlist)",
+                          placeholder: "e.g. generativelanguage.googleapis.com, api.openai.com, api.anthropic.com" %>
+    </div>
+
+    <div class="flex items-center justify-between gap-4">
+      <div>
+        <span class="text-sm font-medium text-primary block">Mask Exact Currency Amounts Too</span>
+        <span class="text-xs text-secondary block">Replaces ₹ / $ rupee totals with anonymized tokens ([AMT_1]). Leave off if you want AI to calculate exact totals.</span>
+      </div>
+      <%= form.toggle :ai_privacy_mask_amounts, checked: Setting.ai_privacy_mask_amounts %>
+    </div>
+
+    <div class="rounded-lg bg-container p-3 text-xs text-secondary space-y-1">
+      <p class="font-medium text-primary">Local &amp; Dual-AI Setup Options:</p>
+      <p>1. <strong>Phone Local LLM (iQOO 12 — PocketPal AI / llama.cpp):</strong> Set your OpenAI-compatible provider above to <code>http://&lt;phone-ip-or-tailscale&gt;:8080/v1</code> (or <code>http://host.docker.internal:8080/v1</code> with <code>adb forward tcp:8080 tcp:8080</code>), model e.g. <code>Qwen2.5-Coder-7B-Instruct</code> / <code>Qwen3-8B</code>, key <code>local-phone</code>. Keep prompts compact (<code>temperature 0.2–0.3</code> for 4B–8B JSON reliability).</p>
+      <p>2. <strong>Laptop Local Ollama:</strong> Set OpenAI-compatible base URL to <code>http://ollama:11434/v1</code> or <code>http://host.docker.internal:11434/v1</code>, model <code>llama3.1:8b</code>, key <code>local-ollama</code>, with <em>Local chat first</em> enabled.</p>
+      <p>3. <strong>Masked External API Fallback:</strong> Optionally whitelist an external AI domain above (e.g. <code>generativelanguage.googleapis.com</code>, <code>api.openai.com</code>, <code>api.anthropic.com</code>) so vision/PDF fallback runs through the Privacy Masker without opening telemetry domains.</p>
+    </div>
+
+    <div>
+      <%= form.submit "Save AI Privacy & Dual-AI Settings" %>
+    </div>
+  <% end %>
+</div>

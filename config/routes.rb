@@ -427,6 +427,42 @@ Rails.application.routes.draw do
       delete :reset_market_data, on: :collection
       delete :disconnect_external_assistant, on: :collection
     end
+    resource :india_finance, only: :show, controller: "india_finance" do
+      post :seed_rules
+      post :create_fund
+      patch :update_fund
+      delete :delete_fund
+      patch :toggle_numbering
+    end
+    resource :india_wealth, only: :show, controller: "india_wealth" do
+      post :parse_cas
+      post :parse_broker
+      post :create_asset
+      delete :delete_asset
+      post :create_split
+      patch :settle_split
+      delete :delete_split
+    end
+    resource :local_ops, only: :show, controller: "local_ops" do
+      post :export_backup
+      post :verify_backup
+      get :export_hledger
+      patch :update_tax
+      post :add_warranty
+      delete :delete_warranty
+    end
+    resource :upstream_security, only: :show, controller: "upstream_security" do
+      post :add_repo
+      patch :update_repo
+      delete :delete_repo
+      post :check_update
+      post :check_all
+      post :mark_updated
+      post :analyze_ai
+      post :save_token
+      get :export
+      post :import_json
+    end
     resource :payment, only: :show
     resource :security, only: :show
     resources :webauthn_credentials, only: %i[create destroy] do
@@ -617,6 +653,10 @@ Rails.application.routes.draw do
   end
 
   resources :transactions, only: %i[index new create show update destroy] do
+    collection do
+      get :batch_new
+      post :batch_create
+    end
     resource :split, only: %i[new create edit update destroy]
     resource :transfer_match, only: %i[new create destroy]
     resource :pending_duplicate_merges, only: %i[new create]
@@ -868,7 +908,7 @@ Rails.application.routes.draw do
       end
       resources :trades, only: [ :index, :show, :create, :update, :destroy ]
       resources :holdings, only: [ :index, :show ]
-      resources :transfers, only: [ :index, :show ]
+      resources :transfers, only: [ :index, :show, :create ]
       resources :rejected_transfers, only: [ :index, :show ]
       resources :valuations, only: [ :index, :create, :update, :show ]
       resources :recurring_transactions, only: [ :index, :show, :create, :update, :destroy ]
@@ -1080,6 +1120,10 @@ Rails.application.routes.draw do
   # Render dynamic PWA files from app/views/pwa/*
   get "service-worker" => "pwa#service_worker", as: :pwa_service_worker, defaults: { format: :js }
   get "manifest" => "pwa#manifest", as: :pwa_manifest, defaults: { format: :json }
+
+  # Serve local Android APK updates over home Wi-Fi / LAN
+  get "mobile/latest" => "mobile_releases#latest", as: :mobile_latest, defaults: { format: :json }
+  get "mobile/sure-mobile.apk" => "mobile_releases#apk", as: :mobile_apk_download
 
   get "imports/:import_id/upload/sample_csv", to: "import/uploads#sample_csv", as: :import_upload_sample_csv
 

@@ -1,0 +1,126 @@
+<%= render DS::Dialog.new(scrollable: true, content_class: "max-w-4xl lg:max-h-[85vh] overflow-y-auto") do |dialog| %>
+  <% dialog.with_header(title: "Add Multiple Expenses & Incomes") %>
+  <% dialog.with_body do %>
+    <% if @manual_accounts.empty? %>
+      <p class="text-sm text-secondary">Create at least one manual bank account or credit card first.</p>
+    <% else %>
+      <div data-controller="batch-transactions" class="space-y-4">
+        <p class="text-xs text-secondary">
+          Mix Expenses and Incomes across different bank accounts or credit cards in one go. Blank rows are skipped automatically.
+        </p>
+
+        <%= form_with url: batch_create_transactions_path, method: :post, data: { turbo_frame: "_top" }, class: "space-y-4" do %>
+          <div data-batch-transactions-target="rowsContainer" class="space-y-2">
+            <% 3.times do |idx| %>
+              <div data-batch-row class="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 rounded-lg bg-container-inset border border-alpha-black-10 items-end">
+                <div class="md:col-span-2">
+                  <label class="text-[11px] font-medium text-secondary block mb-1">Type</label>
+                  <select name="rows[<%= idx %>][nature]" data-field="nature" data-action="change->batch-transactions#updateSummary" class="form-field__input text-xs py-1.5">
+                    <option value="outflow" selected>Expense</option>
+                    <option value="inflow">Income</option>
+                  </select>
+                </div>
+                <div class="md:col-span-3">
+                  <label class="text-[11px] font-medium text-secondary block mb-1">Account / Card</label>
+                  <select name="rows[<%= idx %>][account_id]" data-field="account_id" class="form-field__input text-xs py-1.5">
+                    <% @manual_accounts.each do |acc| %>
+                      <option value="<%= acc.id %>" <%= "selected" if acc.id == @default_account_id %>><%= acc.name %> (<%= acc.currency %>)</option>
+                    <% end %>
+                  </select>
+                </div>
+                <div class="md:col-span-2">
+                  <label class="text-[11px] font-medium text-secondary block mb-1">Date</label>
+                  <input type="date" name="rows[<%= idx %>][date]" data-field="date" value="<%= @default_date %>" class="form-field__input text-xs py-1.5" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="text-[11px] font-medium text-secondary block mb-1">Payee / Note</label>
+                  <input type="text" name="rows[<%= idx %>][name]" data-field="name" placeholder="e.g. Swiggy" class="form-field__input text-xs py-1.5" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="text-[11px] font-medium text-secondary block mb-1">Amount</label>
+                  <input type="number" step="0.01" min="0.01" name="rows[<%= idx %>][amount]" data-field="amount" data-action="input->batch-transactions#updateSummary" placeholder="0.00" class="form-field__input text-xs py-1.5" />
+                </div>
+                <div class="md:col-span-1 flex justify-end gap-1">
+                  <button type="button" data-action="click->batch-transactions#removeRow" title="Remove row" class="px-2 py-1.5 text-xs rounded border border-alpha-black-10 text-secondary hover:text-destructive">✕</button>
+                </div>
+                <div class="md:col-span-6">
+                  <select name="rows[<%= idx %>][category_id]" data-field="category_id" class="form-field__input text-xs py-1">
+                    <option value="">Category (optional / auto-rule)</option>
+                    <% @categories.each do |cat| %>
+                      <option value="<%= cat.id %>"><%= cat.name %></option>
+                    <% end %>
+                  </select>
+                </div>
+                <div class="md:col-span-6">
+                  <input type="text" name="rows[<%= idx %>][notes]" placeholder="Notes (optional)" class="form-field__input text-xs py-1" />
+                </div>
+              </div>
+            <% end %>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-alpha-black-10">
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-action="click->batch-transactions#addRow" class="px-3 py-1.5 rounded-md border border-secondary text-xs font-medium text-primary hover:bg-surface-hover">
+                + Add Row
+              </button>
+              <button type="button" data-action="click->batch-transactions#duplicateLastRow" class="px-3 py-1.5 rounded-md border border-secondary text-xs font-medium text-primary hover:bg-surface-hover">
+                + Duplicate Last Row
+              </button>
+              <span data-batch-transactions-target="summary" class="text-xs text-secondary ml-2"></span>
+            </div>
+
+            <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-90">
+              Save All Transactions
+            </button>
+          </div>
+        <% end %>
+
+        <template data-batch-transactions-target="template">
+          <div data-batch-row class="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 rounded-lg bg-container-inset border border-alpha-black-10 items-end">
+            <div class="md:col-span-2">
+              <label class="text-[11px] font-medium text-secondary block mb-1">Type</label>
+              <select name="rows[__INDEX__][nature]" data-field="nature" data-action="change->batch-transactions#updateSummary" class="form-field__input text-xs py-1.5">
+                <option value="outflow" selected>Expense</option>
+                <option value="inflow">Income</option>
+              </select>
+            </div>
+            <div class="md:col-span-3">
+              <label class="text-[11px] font-medium text-secondary block mb-1">Account / Card</label>
+              <select name="rows[__INDEX__][account_id]" data-field="account_id" class="form-field__input text-xs py-1.5">
+                <% @manual_accounts.each do |acc| %>
+                  <option value="<%= acc.id %>" <%= "selected" if acc.id == @default_account_id %>><%= acc.name %> (<%= acc.currency %>)</option>
+                <% end %>
+              </select>
+            </div>
+            <div class="md:col-span-2">
+              <label class="text-[11px] font-medium text-secondary block mb-1">Date</label>
+              <input type="date" name="rows[__INDEX__][date]" data-field="date" value="<%= @default_date %>" class="form-field__input text-xs py-1.5" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="text-[11px] font-medium text-secondary block mb-1">Payee / Note</label>
+              <input type="text" name="rows[__INDEX__][name]" data-field="name" placeholder="e.g. Swiggy" class="form-field__input text-xs py-1.5" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="text-[11px] font-medium text-secondary block mb-1">Amount</label>
+              <input type="number" step="0.01" min="0.01" name="rows[__INDEX__][amount]" data-field="amount" data-action="input->batch-transactions#updateSummary" placeholder="0.00" class="form-field__input text-xs py-1.5" />
+            </div>
+            <div class="md:col-span-1 flex justify-end gap-1">
+              <button type="button" data-action="click->batch-transactions#removeRow" title="Remove row" class="px-2 py-1.5 text-xs rounded border border-alpha-black-10 text-secondary hover:text-destructive">✕</button>
+            </div>
+            <div class="md:col-span-6">
+              <select name="rows[__INDEX__][category_id]" data-field="category_id" class="form-field__input text-xs py-1">
+                <option value="">Category (optional / auto-rule)</option>
+                <% @categories.each do |cat| %>
+                  <option value="<%= cat.id %>"><%= cat.name %></option>
+                <% end %>
+              </select>
+            </div>
+            <div class="md:col-span-6">
+              <input type="text" name="rows[__INDEX__][notes]" placeholder="Notes (optional)" class="form-field__input text-xs py-1" />
+            </div>
+          </div>
+        </template>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

@@ -163,6 +163,7 @@ class McpController < ApplicationController
       access_token&.revoke_previous_refresh_token!
       return false unless access_token&.accessible?
       return false unless access_token.scopes.include?(REQUIRED_SCOPE)
+      return false if MobileDevice.mobile_token?(access_token)
 
       user = User.find_by(id: access_token.resource_owner_id)
       return false unless user&.active?

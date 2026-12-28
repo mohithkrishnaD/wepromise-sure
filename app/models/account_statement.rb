@@ -25,7 +25,8 @@ class AccountStatement < ApplicationRecord
   ALLOWED_EXTENSION_CONTENT_TYPES = {
     ".pdf" => %w[application/pdf],
     ".csv" => %w[text/csv text/plain application/csv application/vnd.ms-excel],
-    ".xlsx" => %w[application/vnd.openxmlformats-officedocument.spreadsheetml.sheet]
+    ".xlsx" => %w[application/vnd.openxmlformats-officedocument.spreadsheetml.sheet],
+    ".xls" => %w[application/vnd.ms-excel application/octet-stream text/html text/plain]
   }.freeze
   ALLOWED_CONTENT_TYPES = ALLOWED_EXTENSION_CONTENT_TYPES.values.flatten.uniq.freeze
   ACCEPTED_FILE_EXTENSIONS = ALLOWED_EXTENSION_CONTENT_TYPES.keys.freeze

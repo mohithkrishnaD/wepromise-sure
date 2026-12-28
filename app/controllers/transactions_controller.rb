@@ -20,6 +20,68 @@ class TransactionsController < ApplicationController
     set_new_transaction_form_options
   end
 
+  def batch_new
+    set_new_transaction_form_options
+    @default_account_id = params[:account_id].presence ||
+                          Current.user.default_account_for_transactions&.id ||
+                          @manual_accounts.first&.id
+    @default_date = Date.current
+  end
+
+  def batch_create
+    set_new_transaction_form_options
+    rows_param = params[:rows]
+    raw_rows = rows_param.respond_to?(:values) ? rows_param.values : Array(rows_param)
+    non_blank_rows = raw_rows.select { |r| r[:amount].present? || r[:name].present? }
+
+    if non_blank_rows.empty?
+      redirect_to batch_new_transactions_path, alert: "Enter at least one transaction row with an amount."
+      return
+    end
+
+    writable_accounts = Current.family.accounts.writable_by(Current.user).index_by(&:id)
+    valid_category_ids = Current.family.categories.pluck(:id).to_set
+    created_entries = []
+
+    ActiveRecord::Base.transaction do
+      non_blank_rows.each_with_index do |row, idx|
+        account = writable_accounts[row[:account_id].to_s]
+        raise ArgumentError, "Row #{idx + 1}: Choose a valid writable account." unless account
+
+        amt = BigDecimal(row[:amount].to_s.delete(","))
+        raise ArgumentError, "Row #{idx + 1}: Amount must be greater than 0." unless amt.positive?
+
+        nature = row[:nature].to_s == "inflow" ? "inflow" : "outflow"
+        signed_amount = nature == "inflow" ? -amt : amt
+        date = row[:date].present? ? Date.parse(row[:date].to_s) : Date.current
+        name = row[:name].to_s.strip.presence || (nature == "inflow" ? "Income" : "Expense")
+        category_id = row[:category_id].to_s.presence
+        category_id = nil unless category_id && valid_category_ids.include?(category_id)
+
+        entry = account.entries.create!(
+          name: name,
+          date: date,
+          amount: signed_amount,
+          currency: account.currency,
+          notes: row[:notes].to_s.strip.presence,
+          entryable: Transaction.new(category_id: category_id)
+        )
+        created_entries << entry
+      end
+    end
+
+    created_entries.each do |entry|
+      entry.sync_account_later
+      entry.lock_saved_attributes!
+      entry.mark_user_modified!
+      entry.apply_immediate_rules_later
+    end
+
+    redirect_back_or_to transactions_path, notice: "Added #{created_entries.size} transaction#{"s" unless created_entries.size == 1}."
+  rescue ArgumentError, Date::Error, ActiveRecord::RecordInvalid => e
+    redirect_to batch_new_transactions_path, alert: e.message
+  end
+
   def index
     @q = search_params
     # q[budget_id] keeps the rows that budget's drill-down counts, within the

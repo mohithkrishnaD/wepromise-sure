@@ -53,12 +53,20 @@ export default class extends Controller {
 
     if (event.dataTransfer.files.length > 0) {
       const file = event.dataTransfer.files[0]
-      // Simple validation
-      if (file.type === "text/csv" || file.name.toLowerCase().endsWith(".csv")) {
+      const lowerName = file.name.toLowerCase()
+      const allowedExtensions = [".csv", ".xlsx", ".xls", ".pdf"]
+      const isAllowed =
+        file.type === "text/csv" ||
+        file.type === "application/pdf" ||
+        file.type === "application/vnd.ms-excel" ||
+        file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+        allowedExtensions.some((ext) => lowerName.endsWith(ext))
+
+      if (isAllowed) {
         this.inputTarget.files = event.dataTransfer.files
         this.formTarget.requestSubmit()
       } else {
-        alert("Please upload a valid CSV file.")
+        alert("Please upload a .csv, .xlsx, .xls, or .pdf file.")
       }
     }
   }

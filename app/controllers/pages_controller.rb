@@ -52,6 +52,8 @@ class PagesController < ApplicationController
     @investment_statement = Current.family.investment_statement
     @accounts = Current.user.accessible_accounts.visible.with_attached_logo
 
+    load_quick_accounts_and_credit_cards
+
     @dashboard_view_params = dashboard_view_params
     @dashboard_sections, @hidden_dashboard_sections = build_dashboard_sections
     @customizing_dashboard = params[:customize].present?
@@ -948,5 +950,48 @@ class PagesController < ApplicationController
       return if Current.user&.guest?
 
       redirect_to root_path, alert: t("pages.intro.not_authorized", default: "Intro is only available to guest users.")
+    end
+
+    def load_quick_accounts_and_credit_cards
+      account_ids = @accounts.map(&:id)
+      if account_ids.empty?
+        @quick_accounts = []
+        @credit_card_cards = []
+        @today_spend_money = Money.new(0, Current.family.currency)
+        @month_spend_money = Money.new(0, Current.family.currency)
+        return
+      end
+
+      income_stmt = Current.family.income_statement
+      today = Date.current
+      @today_spend_money = income_stmt.totals_for(Period.custom(start_date: today, end_date: today), account_ids: account_ids).expense_money
+      @month_spend_money = income_stmt.totals_for(Period.custom(start_date: today.beginning_of_month, end_date: today), account_ids: account_ids).expense_money
+
+      writable_ids = Account.writable_by(Current.user).where(id: account_ids).pluck(:id).to_set
+      @quick_accounts = @accounts
+        .select { |a| a.accountable_type.in?(%w[Depository CreditCard]) && writable_ids.include?(a.id) }
+        .sort_by { |a| [ a.accountable_type == "Depository" ? 0 : 1, a.name.downcase ] }
+
+      @credit_card_cards = @accounts
+        .select { |a| a.accountable_type == "CreditCard" && a.accountable.present? }
+        .sort_by { |a| a.name.downcase }
+        .map do |acc|
+          cc = acc.accountable
+          summary = cc.statement_cycle_configured? ? cc.statement_summary(viewer: Current.user) : nil
+          bal = acc.balance_money
+          avail = cc.available_credit
+          limit = (avail.present? && (bal.amount + avail).positive?) ? (bal.amount + avail) : nil
+          util_pct = limit&.positive? ? ((bal.amount / limit) * 100).round(0).clamp(0, 100) : nil
+          {
+            account: acc,
+            balance_money: bal,
+            credit_limit_money: limit.present? ? Money.new(limit, acc.currency) : nil,
+            utilization_pct: util_pct,
+            summary: summary,
+            due_date: summary&.due_date || cc.next_payment_due_date,
+            days_until_due: cc.days_until_due,
+            writable: writable_ids.include?(acc.id)
+          }
+        end
     end
 end

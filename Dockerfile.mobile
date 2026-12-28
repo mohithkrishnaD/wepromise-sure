@@ -1,0 +1,11 @@
+# Local cached Flutter + Android SDK builder image (runs cleanly on Windows via Docker)
+FROM ghcr.io/cirruslabs/flutter:3.32.4
+
+RUN yes | sdkmanager --licenses >/dev/null 2>&1 || true \
+    && sdkmanager \
+      "platforms;android-36" \
+      "platforms;android-34" \
+      "ndk;27.0.12077973" \
+      "cmake;3.22.1"
+
+WORKDIR /work

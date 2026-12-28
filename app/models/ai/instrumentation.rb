@@ -15,10 +15,7 @@ module Ai::Instrumentation
   module_function
 
   def mode(env: ENV)
-    langfuse = env["LANGFUSE_PUBLIC_KEY"].present? && env["LANGFUSE_SECRET_KEY"].present?
-    return :content if langfuse
-    return :metadata if env["OTLP_ENDPOINT"].present?
-
+    # Remote Langfuse and OTLP tracing are disabled in this air-gapped local build.
     :off
   end
 

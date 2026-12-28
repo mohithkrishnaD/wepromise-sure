@@ -48,6 +48,11 @@ class Import < ApplicationRecord
   MAX_CSV_SIZE = 10.megabytes
   MAX_PDF_SIZE = 25.megabytes
   ALLOWED_CSV_MIME_TYPES = %w[text/csv text/plain application/vnd.ms-excel application/csv].freeze
+  ALLOWED_SPREADSHEET_MIME_TYPES = %w[
+    application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    application/vnd.ms-excel
+    application/octet-stream
+  ].freeze
   ALLOWED_PDF_MIME_TYPES = %w[application/pdf].freeze
 
   DOCUMENT_TYPES = %w[bank_statement credit_card_statement investment_statement financial_document contract other].freeze

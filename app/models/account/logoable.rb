@@ -80,6 +80,7 @@ module Account::Logoable
   end
 
   def brandfetch_logo_url
+    return nil unless AirGapPolicy.external_network_allowed?
     return if institution_domain.blank? || Setting.brand_fetch_client_id.blank?
 
     logo_size = Setting.brand_fetch_logo_size
@@ -146,6 +147,7 @@ module Account::Logoable
 
     def fetch_logo_for_new_domain
       domain_saved, @institution_domain_saved = @institution_domain_saved, false
+      return unless AirGapPolicy.external_network_allowed?
       return unless domain_saved && !logo_chosen
 
       # A cleared override may fall back to the provider's domain.

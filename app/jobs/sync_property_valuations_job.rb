@@ -13,6 +13,8 @@ class SyncPropertyValuationsJob < ApplicationJob
   sidekiq_options lock: :until_executed, on_conflict: :log
 
   def perform(property_id: nil, force: false)
+    return unless AirGapPolicy.external_network_allowed?
+
     registry = Provider::Registry.for_concept(:property_valuations)
 
     # Stalest valuations first (never-synced before oldest-refreshed) so a

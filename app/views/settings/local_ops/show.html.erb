@@ -1,0 +1,184 @@
+<%= content_for :page_title, "Backup, Privacy & Tax" %>
+
+<% fmt = ->(amt) { IndianFinance::NumberFormatter.format_inr(amt, indian_grouping: @indian_numbering) } %>
+
+<div class="space-y-6">
+  <div>
+    <h1 class="text-xl font-medium text-primary">Backup, Privacy &amp; India Tools</h1>
+    <p class="text-sm text-secondary mt-1">
+      Air-Gap self-check, passphrase-encrypted backups, future-proof plain-text ledger export, 80C/80D/NPS tax deductions, emergency fund meter, fee/duplicate scanner, salary split, and warranty reminders.
+    </p>
+  </div>
+
+  <!-- 1. Air-Gap & Privacy Self-Check -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3">
+    <h2 class="text-sm font-medium text-primary">Privacy &amp; Air-Gap Self-Check</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+      <div class="rounded-lg bg-container-inset p-3">
+        <span class="text-secondary block">Air-Gap Lock</span>
+        <strong class="<%= @audit[:air_gap_enforced] ? 'text-green-700' : 'text-amber-700' %>">
+          <%= @audit[:air_gap_enforced] ? "Strict Local-Only" : "External Enabled" %>
+        </strong>
+      </div>
+      <div class="rounded-lg bg-container-inset p-3">
+        <span class="text-secondary block">AI Privacy Masker</span>
+        <strong class="text-primary"><%= @audit[:ai_privacy_mask_mode] %></strong>
+      </div>
+      <div class="rounded-lg bg-container-inset p-3">
+        <span class="text-secondary block">DB Encryption</span>
+        <strong class="<%= @audit[:encryption_configured] ? 'text-green-700' : 'text-amber-700' %>">
+          <%= @audit[:encryption_configured] ? "Configured" : "Not Configured" %>
+        </strong>
+      </div>
+      <div class="rounded-lg bg-container-inset p-3">
+        <span class="text-secondary block">Last Local Backup</span>
+        <strong class="text-primary"><%= @audit[:last_backup_at].presence || "Never" %></strong>
+      </div>
+    </div>
+    <% if @audit[:apk_version].present? %>
+      <p class="text-xs text-secondary">
+        Wi-Fi Mobile APK: <strong>v<%= @audit[:apk_version] %></strong> (build <%= @audit[:apk_build_number] %>) · SHA-256: <code><%= @audit[:apk_sha256].to_s.slice(0, 16) %>…</code>
+      </p>
+    <% end %>
+    <p class="text-xs text-secondary">
+      Allowed External Hosts: <strong><%= @audit[:allowed_hosts].any? ? @audit[:allowed_hosts].join(", ") : "None (100% offline)" %></strong>
+    </p>
+  </div>
+
+  <!-- 2. Encrypted Backup & Plain-Text Export -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-sm font-medium text-primary">Encrypted Backup &amp; Future-Proof Ledger Export</h2>
+      <%= link_to "Download Plain-Text Ledger (.journal)", export_hledger_settings_local_ops_path, class: "text-xs font-medium text-primary underline" %>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+      <%= form_with url: export_backup_settings_local_ops_path, method: :post, class: "rounded-lg bg-container-inset p-3 space-y-2" do %>
+        <p class="font-medium text-primary">Create Password-Locked Backup</p>
+        <input type="password" name="passphrase" minlength="8" required placeholder="Passphrase (min 8 chars)" class="w-full rounded border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+        <button type="submit" class="px-3 py-1.5 rounded bg-primary text-white font-medium">Download Encrypted Backup</button>
+      <% end %>
+
+      <%= form_with url: verify_backup_settings_local_ops_path, method: :post, multipart: true, class: "rounded-lg bg-container-inset p-3 space-y-2" do %>
+        <p class="font-medium text-primary">Test-Restore / Verify Backup (Dry Run)</p>
+        <input type="file" name="backup_file" accept=".json" required class="w-full text-xs">
+        <input type="password" name="verify_passphrase" required placeholder="Passphrase" class="w-full rounded border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+        <button type="submit" class="px-3 py-1.5 rounded border border-alpha-black-10 bg-container font-medium">Verify Backup</button>
+        <% if @verify_result %>
+          <p class="<%= @verify_result[:ok] ? 'text-green-700' : 'text-red-600' %>">
+            <%= @verify_result[:ok] ? "Valid v#{@verify_result[:schema_version]} backup (#{@verify_result[:accounts_count]} accounts, #{@verify_result[:exported_at]})" : @verify_result[:error] %>
+          </p>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+
+  <!-- 3. Emergency Fund Meter & Card Utilization Guardrail -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3">
+    <h2 class="text-sm font-medium text-primary">Emergency Fund Meter (Target: 6 Months)</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
+      <div class="rounded-lg bg-container-inset p-2.5">Liquid Cash: <strong class="block text-sm text-primary"><%= fmt.call(@emergency_fund[:liquid_cash]) %></strong></div>
+      <div class="rounded-lg bg-container-inset p-2.5">Avg Monthly Spend: <strong class="block text-sm text-primary"><%= fmt.call(@emergency_fund[:monthly_expenses]) %></strong></div>
+      <div class="rounded-lg bg-container-inset p-2.5">Months Covered: <strong class="block text-sm text-primary"><%= @emergency_fund[:months_covered] %> mo</strong></div>
+      <div class="rounded-lg bg-container-inset p-2.5">Shortfall to 6 mo: <strong class="block text-sm text-primary"><%= fmt.call(@emergency_fund[:shortfall]) %></strong></div>
+    </div>
+    <div class="h-2 rounded-full bg-container-inset overflow-hidden">
+      <div class="h-full bg-primary" style="width: <%= @emergency_fund[:progress_percent] %>%"></div>
+    </div>
+
+    <% if @utilization_alerts.any? %>
+      <div class="pt-2 space-y-1 text-xs">
+        <% @utilization_alerts.each do |al| %>
+          <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2"><%= al[:message] %></div>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <!-- 4. Hidden Fee & Duplicate Charge Scanner (Last 60 Days) -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3 text-xs">
+    <h2 class="text-sm font-medium text-primary">Hidden Fee &amp; Duplicate Scanner (Last 60 Days)</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="rounded-lg bg-container-inset p-3 space-y-1">
+        <span class="font-medium text-primary block">Detected Fees / GST: <%= fmt.call(@scan[:hidden_fees_total]) %> (<%= @scan[:hidden_fees].size %>)</span>
+        <% @scan[:hidden_fees].first(5).each do |f| %>
+          <div class="flex justify-between text-secondary"><span><%= f[:date] %> · <%= f[:name] %></span><span class="tabular-nums"><%= fmt.call(f[:amount].abs) %></span></div>
+        <% end %>
+      </div>
+      <div class="rounded-lg bg-container-inset p-3 space-y-1">
+        <span class="font-medium text-primary block">Possible Duplicate Charges (≤48h): <%= @scan[:possible_duplicates].size %></span>
+        <% @scan[:possible_duplicates].first(5).each do |d| %>
+          <div class="flex justify-between text-secondary"><span><%= d[:first][:name] %> (<%= d[:first][:date] %> / <%= d[:second][:date] %>)</span><span class="tabular-nums"><%= fmt.call(d[:first][:amount].abs) %></span></div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Indian Tax Deduction Tracker (80C / 80D / NPS / HRA) -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3">
+    <h2 class="text-sm font-medium text-primary">Indian Tax Deductions Tracker (Current FY)</h2>
+    <%= form_with url: update_tax_settings_local_ops_path, method: :patch, class: "space-y-3 text-xs" do %>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <% @tax_summary.each do |row| %>
+          <div class="rounded-lg bg-container-inset p-3 space-y-1.5">
+            <div class="flex justify-between">
+              <span class="font-medium text-primary"><%= row[:label] %></span>
+              <% if row[:limit] %><span class="text-secondary tabular-nums">Max <%= fmt.call(row[:limit]) %></span><% end %>
+            </div>
+            <input type="number" step="0.01" name="<%= row[:section] %>" value="<%= row[:used] %>" class="w-full rounded border border-alpha-black-10 px-2.5 py-1 bg-container text-primary">
+            <% if row[:progress_percent] %>
+              <div class="h-1.5 rounded-full bg-container overflow-hidden"><div class="h-full bg-primary" style="width: <%= row[:progress_percent] %>%"></div></div>
+              <span class="text-secondary tabular-nums">Remaining: <%= fmt.call(row[:remaining]) %> (<%= row[:progress_percent] %>%)</span>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Save Tax Totals</button>
+    <% end %>
+  </div>
+
+  <!-- 6. Salary Day Auto-Split Planner -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3 text-xs">
+    <h2 class="text-sm font-medium text-primary">Salary Day Auto-Split Planner (50 / 20 / 20 / 10)</h2>
+    <%= form_with url: settings_local_ops_path, method: :get, class: "flex flex-wrap gap-2 items-center" do %>
+      <input type="number" step="0.01" name="salary_amount" value="<%= params[:salary_amount].presence || 100000 %>" placeholder="Monthly take-home ₹" class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Plan Split</button>
+    <% end %>
+    <% if @salary_split %>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-2 tabular-nums">
+        <% @salary_split.each do |b| %>
+          <div class="rounded-lg bg-container-inset p-2.5"><%= b[:bucket] %> (<%= b[:pct] %>%)<strong class="block text-sm text-primary"><%= fmt.call(b[:amount]) %></strong></div>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <!-- 7. Warranty & Renewal Vault -->
+  <div class="rounded-xl border border-alpha-black-10 bg-container p-4 space-y-3 text-xs">
+    <h2 class="text-sm font-medium text-primary">Warranty &amp; Policy Renewal Vault (30-Day Alerts)</h2>
+    <% if @warranties.any? %>
+      <div class="divide-y divide-alpha-black-10">
+        <% @warranties.each do |w| %>
+          <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-medium text-primary"><%= w["item"] %></span>
+              <span class="text-secondary ml-2"><%= w["category"] %> · Expires <%= w["expiry_date"] %></span>
+              <% if w["expiring_soon"] %>
+                <span class="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-medium">Expiring in <%= w["days_left"] %>d</span>
+              <% end %>
+            </div>
+            <%= button_to "Remove", delete_warranty_settings_local_ops_path(id: w["id"]), method: :delete, class: "text-red-600" %>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-secondary">No warranties or policy renewals saved yet.</p>
+    <% end %>
+    <%= form_with url: add_warranty_settings_local_ops_path, method: :post, class: "grid grid-cols-1 md:grid-cols-4 gap-2" do %>
+      <input type="text" name="item" placeholder="Item / Policy (e.g. Laptop Warranty)" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="text" name="category" placeholder="Category (e.g. Insurance / Tech)" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <input type="date" name="expiry_date" required class="rounded-lg border border-alpha-black-10 px-2.5 py-1.5 bg-container text-primary">
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Add Reminder</button>
+    <% end %>
+  </div>
+</div>

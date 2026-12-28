@@ -269,8 +269,8 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        '• https://demo.sure.am\n'
-                        '• https://your-domain.com\n'
+                        '• http://192.168.1.100:3000\n'
+                        '• http://100.64.0.1:3000\n'
                         '• http://localhost:3000',
                         style: TextStyle(
                           color: colorScheme.onSurface,

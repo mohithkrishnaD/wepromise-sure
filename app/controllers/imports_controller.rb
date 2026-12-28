@@ -115,6 +115,24 @@ class ImportsController < ApplicationController
   def create
     file = import_params[:import_file]
 
+    if file.present? && pdf_upload?(file)
+      handle_pdf_upload(file)
+      return
+    end
+
+    if file.present? && spreadsheet_upload?(file)
+      handle_spreadsheet_upload(file)
+      return
+    end
+
+    if file.present? && document_upload_request? && csv_upload?(file)
+      create_transaction_import_from_csv(
+        file.read,
+        notice: t("imports.create.csv_uploaded")
+      )
+      return
+    end
+
     if file.present? && document_upload_request?
       create_document_import(file)
       return
@@ -128,16 +146,6 @@ class ImportsController < ApplicationController
     # These types require a file; without one (e.g. a dropped multipart part) don't fall through to a bogus TransactionImport.
     if file.blank? && (document_upload_request? || sure_import_request?)
       redirect_to new_import_path, alert: t("imports.create.missing_upload")
-      return
-    end
-
-    # Handle PDF file uploads - process with AI
-    if file.present? && Import::ALLOWED_PDF_MIME_TYPES.include?(file.content_type)
-      unless valid_pdf_file?(file)
-        redirect_to new_import_path, alert: t("imports.create.invalid_pdf")
-        return
-      end
-      create_pdf_import(file)
       return
     end
 
@@ -222,7 +230,7 @@ class ImportsController < ApplicationController
     end
 
     def import_params
-      params.require(:import).permit(:import_file, :read_as)
+      params.require(:import).permit(:import_file, :read_as, :pdf_password)
     end
 
     def reject_guest_family_config_import!
@@ -386,8 +394,94 @@ class ImportsController < ApplicationController
     end
 
     def valid_pdf_file?(file)
-      header = file.read(5)
+      header = file.read(1024)
       file.rewind
-      header&.start_with?("%PDF-")
+      header&.include?("%PDF-")
+    end
+
+    def pdf_upload?(file)
+      Import::ALLOWED_PDF_MIME_TYPES.include?(file.content_type) ||
+        File.extname(file.original_filename.to_s).downcase == ".pdf"
+    end
+
+    def spreadsheet_upload?(file)
+      Import::SpreadsheetConverter.spreadsheet_file?(
+        filename: file.original_filename,
+        content_type: file.content_type
+      )
+    end
+
+    def csv_upload?(file)
+      File.extname(file.original_filename.to_s).downcase == ".csv" ||
+        Import::ALLOWED_CSV_MIME_TYPES.include?(file.content_type)
+    end
+
+    def handle_pdf_upload(file)
+      return redirect_to new_import_path, alert: t("imports.create.pdf_too_large", max_size: Import::MAX_PDF_SIZE / 1.megabyte) if file.size > Import::MAX_PDF_SIZE
+      return redirect_to new_import_path, alert: t("imports.create.invalid_pdf") unless valid_pdf_file?(file)
+
+      raw_bytes = file.read
+      file.rewind
+      decrypted_bytes = PdfDecryptor.decrypt(raw_bytes, password: import_params[:pdf_password])
+
+      if Ai.available?(:extract_pdf, family: Current.family, user: Current.user)
+        with_uploaded_bytes(decrypted_bytes, filename: file.original_filename, content_type: "application/pdf") do |decrypted_file|
+          create_pdf_import(decrypted_file)
+        end
+      else
+        csv_str = Import::PdfTextStatementParser.to_csv(decrypted_bytes)
+        create_transaction_import_from_csv(
+          csv_str,
+          notice: t("imports.create.pdf_text_extracted", default: "PDF statement extracted locally. Review column mapping below.")
+        )
+      end
+    rescue PdfDecryptor::PasswordRequiredError, PdfDecryptor::IncorrectPasswordError, PdfDecryptor::Error,
+           Import::PdfTextStatementParser::ExtractionError => e
+      redirect_to new_import_path, alert: e.message
+    end
+
+    def handle_spreadsheet_upload(file)
+      return redirect_to new_import_path, alert: t("imports.create.file_too_large", max_size: Import::MAX_CSV_SIZE / 1.megabyte) if file.size > Import::MAX_CSV_SIZE
+
+      csv_str = Import::SpreadsheetConverter.to_csv(file.read, filename: file.original_filename)
+      create_transaction_import_from_csv(
+        csv_str,
+        notice: t("imports.create.spreadsheet_uploaded", default: "Spreadsheet converted and uploaded. Review column mapping below.")
+      )
+    rescue Import::SpreadsheetConverter::ConversionError => e
+      redirect_to new_import_path, alert: e.message
+    end
+
+    def create_transaction_import_from_csv(csv_str, notice:)
+      type = params.dig(:import, :type).to_s
+      type = "TransactionImport" unless Import::TYPES.include?(type) && !type.in?(%w[PdfImport DocumentImport SureImport])
+      account = accessible_accounts.find_by(id: params.dig(:import, :account_id))
+
+      import = Current.family.imports.create!(
+        type: type,
+        account: account,
+        date_format: Current.family.date_format
+      )
+      import.raw_file_str = csv_str
+      import.col_sep = ","
+      import.preset_for_uploaded_csv
+      import.save!
+
+      redirect_to import_configuration_path(import), notice: notice
+    end
+
+    def with_uploaded_bytes(bytes, filename:, content_type:)
+      tmp = Tempfile.new([ "sure_decrypted", File.extname(filename.to_s) ], binmode: true)
+      tmp.write(bytes)
+      tmp.flush
+      tmp.rewind
+      uploaded = ActionDispatch::Http::UploadedFile.new(
+        tempfile: tmp,
+        filename: filename,
+        type: content_type
+      )
+      yield uploaded
+    ensure
+      tmp&.close!
     end
 end

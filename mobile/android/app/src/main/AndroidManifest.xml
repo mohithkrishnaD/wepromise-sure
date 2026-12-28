@@ -7,6 +7,7 @@
     <application
         android:label="Sure Finances"
         android:name="${applicationName}"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -30,6 +31,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="sureapp" android:host="oauth" android:pathPrefix="/callback" />
+            </intent-filter>
+            <!-- Receive shared SMS / UPI alert text (Play-Protect safe, zero sensitive permissions) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
         <meta-data

@@ -134,12 +134,14 @@ class TransactionImport < Import
 
   # Sure's own transactions.csv export keeps the stored sign (outflows positive),
   # ISO dates and plain decimals, so a re-import of it needs matching settings.
-  # Call after assigning a new raw_file_str and before saving it.
+  # Also auto-presets common Indian bank / converted-Excel column labels.
   def preset_for_uploaded_csv
     if sure_export_csv?(raw_file_str, col_sep)
       assign_attributes(SURE_EXPORT_SETTINGS)
     elsif sure_export_csv?(raw_file_str_was, col_sep_was)
       assign_attributes(amount_type_strategy: "signed_amount", signage_convention: "inflows_positive", date_format: family.date_format)
+    else
+      preset_common_statement_columns
     end
   end
 
@@ -184,5 +186,41 @@ class TransactionImport < Import
 
     def utf8_without_bom(str)
       str.to_s.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF")
+    end
+
+    COMMON_DATE_CANDIDATES = [
+      "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y",
+      "%m/%d/%Y", "%m-%d-%Y", "%d %b %Y", "%d-%b-%Y", "%d %b %y"
+    ].freeze
+
+    def preset_common_statement_columns
+      parsed = Import.parse_csv_str(raw_file_str.to_s, col_sep: col_sep.presence || ",")
+      headers = parsed.headers.compact
+      return if headers.empty?
+
+      date_col = headers.find { |h| h.match?(/\A(date|txn\s*date|transaction\s*date|value\s*date|posting\s*date)\z/i) } ||
+                 headers.find { |h| h.match?(/\bdate\b/i) }
+      amount_col = headers.find { |h| h.match?(/\A(amount|txn\s*amount|transaction\s*amount)\z/i) }
+      name_col = headers.find { |h| h.match?(/\A(narration|description|particulars|merchant|payee|remarks|details|name)\z/i) }
+
+      default_date_format = family&.date_format || "%Y-%m-%d"
+      detected_date_format = if date_col
+        samples = parsed.first(25).filter_map { |r| r[date_col].presence }
+        Import.detect_date_format(samples, candidates: COMMON_DATE_CANDIDATES, fallback: default_date_format)
+      else
+        default_date_format
+      end
+
+      attrs = {
+        amount_type_strategy: "signed_amount",
+        signage_convention: "inflows_positive",
+        date_format: detected_date_format
+      }
+      attrs[:date_col_label] = date_col if date_col
+      attrs[:amount_col_label] = amount_col if amount_col
+      attrs[:name_col_label] = name_col if name_col
+      assign_attributes(attrs)
+    rescue CSV::MalformedCSVError
+      nil
     end
 end

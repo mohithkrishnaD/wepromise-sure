@@ -16,6 +16,8 @@ class Provider::Github
   end
 
   def fetch_latest_release_notes
+    return nil unless AirGapPolicy.external_network_allowed?
+
     fetch_cached_release_notes("latest_github_release_notes") do
       client.releases(repo).first
     end
@@ -25,6 +27,8 @@ class Provider::Github
   # "What's new" highlight always reflects the deployed build rather than
   # whatever happens to be the newest release on GitHub.
   def fetch_release_notes(tag)
+    return nil unless AirGapPolicy.external_network_allowed?
+
     fetch_cached_release_notes("github_release_notes_#{tag}") do
       client.release_for_tag(repo, tag)
     end

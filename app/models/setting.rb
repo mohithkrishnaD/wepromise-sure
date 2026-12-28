@@ -57,6 +57,18 @@ class Setting < RailsSettings::Base
   # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
   # background work take turns, and a local server queues requests itself.
   field :ai_local_chat_first, type: :boolean, default: ENV["AI_LOCAL_CHAT_FIRST"] == "true"
+  field :ai_privacy_mask_mode, type: :string, default: ENV.fetch("AI_PRIVACY_MASK_MODE", "always")
+  field :ai_privacy_mask_amounts, type: :boolean, default: ENV["AI_PRIVACY_MASK_AMOUNTS"] == "true"
+  field :ai_external_allowed_hosts, type: :string, default: ENV["AIR_GAP_ALLOWED_HOSTS"]
+  field :upstream_repos_json, type: :string
+  field :github_read_token, type: :string, default: ENV["GITHUB_READ_TOKEN"]
+  field :indian_sinking_funds_json, type: :string
+  field :indian_numbering_enabled, type: :boolean, default: true
+  field :indian_fixed_income_json, type: :string
+  field :indian_friend_splits_json, type: :string
+  field :indian_tax_deductions_json, type: :string
+  field :indian_warranties_json, type: :string
+  field :last_local_backup_at, type: :string
   field :external_assistant_url, type: :string
   field :external_assistant_token, type: :string
   field :external_assistant_model, type: :string
@@ -102,6 +114,7 @@ class Setting < RailsSettings::Base
   end
 
   def self.brand_fetch_icon_url(identifier, fallback: "lettermark", namespace: nil, width: nil, height: nil)
+    return nil unless AirGapPolicy.external_network_allowed?
     return nil if identifier.blank? || brand_fetch_client_id.blank?
 
     w = width || brand_fetch_logo_size
@@ -111,9 +124,9 @@ class Setting < RailsSettings::Base
     "https://cdn.brandfetch.io/#{path}/icon/fallback/#{fallback}/w/#{w}/h/#{h}?c=#{brand_fetch_client_id}"
   end
 
-  # Provider selection
-  field :exchange_rate_provider, type: :string, default: ENV.fetch("EXCHANGE_RATE_PROVIDER", "twelve_data")
-  field :securities_provider, type: :string, default: ENV.fetch("SECURITIES_PROVIDER", "twelve_data")
+  # Provider selection (air-gapped by default; configure explicitly with ALLOW_EXTERNAL_NETWORK=true)
+  field :exchange_rate_provider, type: :string, default: ENV.fetch("EXCHANGE_RATE_PROVIDER", "")
+  field :securities_provider, type: :string, default: ENV.fetch("SECURITIES_PROVIDER", "")
 
   # Multi-provider: comma-separated list of enabled securities providers
   field :securities_providers, type: :string, default: ENV.fetch("SECURITIES_PROVIDERS", "")
@@ -258,15 +271,12 @@ class Setting < RailsSettings::Base
     simplefin && plaid
   end
   field :syncs_include_pending, type: :boolean, default: SYNCS_INCLUDE_PENDING_DEFAULT
-  field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "1") == "1"
+  field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "0") == "1"
   field :auto_sync_time, type: :string, default: ENV.fetch("AUTO_SYNC_TIME", "02:22")
   field :auto_sync_timezone, type: :string, default: ENV.fetch("AUTO_SYNC_TIMEZONE", "UTC")
 
-  # Daily market data (security price) import — mirrors auto_sync_* above.
-  # Default time intentionally unchanged from the previous hardcoded
-  # config/schedule.yml entry (22:00 UTC, ~1h after NYSE close) so existing
-  # installations see no behavior change unless they actively reconfigure it.
-  field :market_data_sync_enabled, type: :boolean, default: ENV.fetch("MARKET_DATA_SYNC_ENABLED", "1") == "1"
+  # Daily market data (security price) import — disabled by default for air-gapped local use.
+  field :market_data_sync_enabled, type: :boolean, default: ENV.fetch("MARKET_DATA_SYNC_ENABLED", "0") == "1"
 
   # The page cache (see PageCache). Each value comes from its environment
   # variable when that is set and in range, else from the Self-Hosting form,

@@ -33,13 +33,13 @@ class Import::UploadsController < ApplicationController
       update_monarch_import_upload
     elsif csv_valid?(csv_str)
       @import.account = import_account_id.present? ? accessible_accounts.find(import_account_id) : nil
-      @import.assign_attributes(raw_file_str: csv_str, col_sep: upload_params[:col_sep])
+      @import.assign_attributes(raw_file_str: csv_str, col_sep: resolved_col_sep)
       @import.preset_for_uploaded_csv
       @import.save!(validate: false)
 
       redirect_to import_configuration_path(@import, template_hint: true), notice: t("imports.create.csv_uploaded")
     else
-      flash.now[:alert] = t("import.uploads.show.csv_invalid", default: "Must be valid CSV with headers and at least one row of data")
+      flash.now[:alert] ||= t("import.uploads.show.csv_invalid", default: "Must be valid CSV/Excel with headers and at least one row of data")
 
       render :show, status: :unprocessable_entity
     end
@@ -131,12 +131,41 @@ class Import::UploadsController < ApplicationController
     end
 
     def csv_str
-      @csv_str ||= upload_params[:import_file]&.read || upload_params[:raw_file_str]
+      return @csv_str if defined?(@csv_str)
+
+      uploaded = upload_params[:import_file]
+      @csv_str = if uploaded.present?
+        raw_bytes = uploaded.read
+        uploaded.rewind
+        if Import::SpreadsheetConverter.spreadsheet_file?(filename: uploaded.original_filename, content_type: uploaded.content_type, bytes: raw_bytes)
+          @converted_csv = true
+          Import::SpreadsheetConverter.to_csv(raw_bytes, filename: uploaded.original_filename)
+        elsif File.extname(uploaded.original_filename.to_s).downcase == ".pdf" || Import::ALLOWED_PDF_MIME_TYPES.include?(uploaded.content_type)
+          @converted_csv = true
+          decrypted = PdfDecryptor.decrypt(raw_bytes, password: upload_params[:pdf_password])
+          Import::PdfTextStatementParser.to_csv(decrypted)
+        else
+          raw_bytes
+        end
+      else
+        upload_params[:raw_file_str]
+      end
+    rescue Import::SpreadsheetConverter::ConversionError,
+           PdfDecryptor::PasswordRequiredError, PdfDecryptor::IncorrectPasswordError, PdfDecryptor::Error,
+           Import::PdfTextStatementParser::ExtractionError => e
+      flash.now[:alert] = e.message
+      @csv_str = ""
+    end
+
+    def resolved_col_sep
+      @converted_csv ? "," : (upload_params[:col_sep].presence || ",")
     end
 
     def csv_valid?(str)
+      return false if str.blank?
+
       begin
-        csv = Import.parse_csv_str(str, col_sep: upload_params[:col_sep])
+        csv = Import.parse_csv_str(str, col_sep: resolved_col_sep)
         return false if csv.headers.empty?
         return false if csv.count == 0
         true
@@ -161,7 +190,7 @@ class Import::UploadsController < ApplicationController
     end
 
     def upload_params
-      params.require(:import).permit(:raw_file_str, :import_file, :ndjson_file, :col_sep)
+      params.require(:import).permit(:raw_file_str, :import_file, :ndjson_file, :col_sep, :pdf_password)
     end
 
     def import_account_id

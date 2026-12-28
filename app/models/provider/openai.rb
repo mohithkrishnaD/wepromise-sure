@@ -218,7 +218,15 @@ class Provider::Openai < Provider
     user_identifier: nil,
     family: nil
   )
-    if supports_responses_endpoint?
+    masker = Ai::PrivacyMasker.for_endpoint(@uri_base, family: family)
+    prompt = masker.mask(prompt)
+    instructions = masker.mask(instructions)
+    messages = masker.mask_deep(messages)
+    function_results = masker.mask_deep(function_results)
+    conversation_history = masker.mask_deep(conversation_history)
+    streamer = masker.wrap_streamer(streamer)
+
+    response = if supports_responses_endpoint?
       # Native path uses the Responses API which chains history via
       # `previous_response_id`; it does NOT need (and must not receive)
       # inline message history in the input payload.
@@ -250,6 +258,8 @@ class Provider::Openai < Provider
         family: family
       )
     end
+
+    masker.unmask_chat_response(response)
   end
 
   private

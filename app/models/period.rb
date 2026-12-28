@@ -58,6 +58,26 @@ class Period
       label: "Current Year",
       comparison_label: "vs. start of year"
     },
+    "current_fy" => {
+      date_range: -> {
+        today = Date.current
+        fy_start_year = today.month >= 4 ? today.year : today.year - 1
+        [ Date.new(fy_start_year, 4, 1), today ]
+      },
+      label_short: "FY",
+      label: "Current FY (Apr–Mar)",
+      comparison_label: "vs. start of FY"
+    },
+    "last_fy" => {
+      date_range: -> {
+        today = Date.current
+        fy_start_year = (today.month >= 4 ? today.year : today.year - 1) - 1
+        [ Date.new(fy_start_year, 4, 1), Date.new(fy_start_year + 1, 3, 31) ]
+      },
+      label_short: "LFY",
+      label: "Last FY (Apr–Mar)",
+      comparison_label: "vs. previous FY"
+    },
     "last_365_days" => {
       date_range: -> { [ 365.days.ago.to_date, Date.current ] },
       label_short: "365D",

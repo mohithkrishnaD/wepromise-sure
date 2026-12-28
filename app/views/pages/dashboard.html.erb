@@ -61,6 +61,8 @@
   <%= render "shared/exchange_rate_notes", family: Current.family, classes: "mb-4" %>
 
   <% if accessible_accounts.any? %>
+    <%= render "pages/dashboard/quick_accounts_strip" %>
+
     <div class="flex items-center justify-end mb-4">
       <%# Keeps the widgets' own months and filters; a preset replaces any custom range. %>
       <%= render UI::PeriodPicker.new(selected: @period, url: root_path, frame: "dashboard_sections", extra_params: @dashboard_view_params.except(:start_date, :end_date)) %>

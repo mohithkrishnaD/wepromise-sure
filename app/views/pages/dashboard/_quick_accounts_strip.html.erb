@@ -1,0 +1,121 @@
+<section class="bg-container rounded-xl shadow-border-xs p-4 mb-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-4">
+      <div>
+        <span class="text-xs text-secondary block">Spent today</span>
+        <span class="text-base font-semibold text-primary"><%= format_money(@today_spend_money) %></span>
+      </div>
+      <div class="h-6 w-px bg-alpha-black-10"></div>
+      <div>
+        <span class="text-xs text-secondary block">Spent this month</span>
+        <span class="text-base font-semibold text-primary"><%= format_money(@month_spend_money) %></span>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <%= render DS::Link.new(
+        variant: "outline",
+        size: "sm",
+        icon: "list-todo",
+        text: "Add Multiple",
+        href: batch_new_transactions_path,
+        frame: :modal
+      ) %>
+      <%= render DS::Link.new(
+        variant: "outline",
+        size: "sm",
+        icon: "arrow-left-right",
+        text: "Transfer / Pay Card",
+        href: new_transfer_path,
+        frame: :modal
+      ) %>
+      <%= render DS::Link.new(
+        variant: "outline",
+        size: "sm",
+        icon: "upload",
+        text: "Import PDF / Excel / CSV",
+        href: new_import_path,
+        frame: :modal
+      ) %>
+    </div>
+  </div>
+
+  <% if @quick_accounts.any? %>
+    <div class="space-y-2">
+      <span class="text-xs font-medium text-secondary block">Quick-Add Expense by Account</span>
+      <div class="flex flex-wrap gap-2">
+        <% @quick_accounts.each do |acc| %>
+          <%= link_to new_transaction_path(account_id: acc.id),
+                data: { turbo_frame: :modal },
+                class: "inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-container-inset hover:bg-container-inset-hover border border-alpha-black-10 text-xs transition-colors" do %>
+            <%= icon(acc.accountable_type == "CreditCard" ? "credit-card" : "landmark", size: "xs", class: "text-secondary") %>
+            <span class="font-medium text-primary"><%= acc.name %></span>
+            <span class="text-secondary">(<%= format_money(acc.balance_money) %>)</span>
+            <span class="text-primary font-semibold">+</span>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @credit_card_cards.any? %>
+    <div class="space-y-2 pt-2 border-t border-alpha-black-10">
+      <span class="text-xs font-medium text-secondary block">Credit Cards</span>
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <% @credit_card_cards.each do |card| %>
+          <% acc = card[:account] %>
+          <% summary = card[:summary] %>
+          <div class="rounded-lg bg-container-inset p-3 border border-alpha-black-10 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <%= link_to acc.name, account_path(acc), data: { turbo_frame: "_top" }, class: "text-sm font-medium text-primary hover:underline truncate block" %>
+                <span class="text-xs text-secondary">
+                  Owed: <strong class="text-primary"><%= format_money(card[:balance_money]) %></strong>
+                  <% if card[:credit_limit_money] %>
+                    / <%= format_money(card[:credit_limit_money]) %>
+                  <% end %>
+                </span>
+              </div>
+              <% if summary&.status == :overdue || (card[:days_until_due] && card[:days_until_due] < 0 && card[:balance_money].positive?) %>
+                <%= render DS::Pill.new(label: "Overdue", tone: :destructive) %>
+              <% elsif summary&.status == :paid %>
+                <%= render DS::Pill.new(label: "Paid", tone: :success) %>
+              <% elsif card[:due_date] %>
+                <% days = (card[:due_date] - Date.current).to_i %>
+                <%= render DS::Pill.new(label: days == 0 ? "Due today" : "Due in #{days}d", tone: days <= 5 ? :warning : :neutral) %>
+              <% end %>
+            </div>
+
+            <% if card[:utilization_pct] %>
+              <div class="space-y-1">
+                <div class="w-full h-1.5 rounded-full bg-container overflow-hidden">
+                  <% bar_color = card[:utilization_pct] >= 75 ? "bg-destructive" : (card[:utilization_pct] >= 30 ? "bg-warning" : "bg-success") %>
+                  <div class="h-full <%= bar_color %>" style="width: <%= card[:utilization_pct] %>%"></div>
+                </div>
+                <div class="flex justify-between text-[11px] text-secondary">
+                  <span><%= card[:utilization_pct] %>% utilization</span>
+                  <% if summary&.remaining&.positive? %>
+                    <span>Statement due: <%= format_money(summary.remaining) %></span>
+                  <% end %>
+                </div>
+              </div>
+            <% end %>
+
+            <% if card[:writable] %>
+              <div class="flex items-center gap-2 pt-1">
+                <%= link_to "+ Expense",
+                      new_transaction_path(account_id: acc.id),
+                      data: { turbo_frame: :modal },
+                      class: "inline-flex items-center px-2.5 py-1 rounded-md bg-container hover:bg-container-hover text-xs font-medium text-primary border border-alpha-black-10" %>
+                <%= link_to "Pay Card",
+                      new_transfer_path(to_account_id: acc.id),
+                      data: { turbo_frame: :modal },
+                      class: "inline-flex items-center px-2.5 py-1 rounded-md bg-container hover:bg-container-hover text-xs font-medium text-primary border border-alpha-black-10" %>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</section>

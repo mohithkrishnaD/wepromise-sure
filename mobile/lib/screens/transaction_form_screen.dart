@@ -9,6 +9,7 @@ import '../providers/privacy_provider.dart';
 import '../providers/transactions_provider.dart';
 import '../services/log_service.dart';
 import '../services/connectivity_service.dart';
+import '../services/transfers_service.dart';
 import '../utils/amount_parser.dart';
 import '../utils/money_masker.dart';
 import '../widgets/sure_segmented_control.dart';
@@ -16,8 +17,23 @@ import '../l10n/app_localizations.dart';
 
 class TransactionFormScreen extends StatefulWidget {
   final Account account;
+  final List<Account>? availableAccounts;
+  final String? initialAmount;
+  final String? initialName;
+  final String? initialDate;
+  final String? initialNature;
+  final String? initialNotes;
 
-  const TransactionFormScreen({super.key, required this.account});
+  const TransactionFormScreen({
+    super.key,
+    required this.account,
+    this.availableAccounts,
+    this.initialAmount,
+    this.initialName,
+    this.initialDate,
+    this.initialNature,
+    this.initialNotes,
+  });
 
   @override
   State<TransactionFormScreen> createState() => _TransactionFormScreenState();
@@ -30,20 +46,58 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   final _nameController = TextEditingController();
   final _log = LogService.instance;
 
+  late Account _selectedAccount;
+  Account? _destinationAccount;
   String _nature = 'expense';
   bool _showMoreFields = false;
   bool _isSubmitting = false;
+  int _batchSavedCount = 0;
   models.Category? _selectedCategory;
 
   @override
   void initState() {
     super.initState();
-    // Set default values
-    final now = DateTime.now();
-    final formattedDate = DateFormat('yyyy/MM/dd').format(now);
-    _dateController.text = formattedDate;
-    _nameController.text = 'SureApp';
+    _selectedAccount = widget.account;
+    if (widget.initialNature == 'income' || widget.initialNature == 'expense') {
+      _nature = widget.initialNature!;
+    }
+    if (widget.initialAmount != null && widget.initialAmount!.trim().isNotEmpty) {
+      _amountController.text = widget.initialAmount!.trim();
+    }
+    if (widget.initialDate != null && widget.initialDate!.trim().isNotEmpty) {
+      final rawDate = widget.initialDate!.trim().replaceAll('-', '/');
+      _dateController.text = rawDate;
+    } else {
+      final now = DateTime.now();
+      _dateController.text = DateFormat('yyyy/MM/dd').format(now);
+    }
+    if (widget.initialName != null && widget.initialName!.trim().isNotEmpty) {
+      _nameController.text = widget.initialName!.trim();
+      _showMoreFields = true;
+    }
+    _syncDestinationAccount();
     _fetchCategories();
+  }
+
+  void _syncDestinationAccount() {
+    final all = widget.availableAccounts;
+    if (all == null || all.length < 2) {
+      _destinationAccount = null;
+      return;
+    }
+    final others = all.where((a) => a.id != _selectedAccount.id).toList();
+    if (others.isEmpty) {
+      _destinationAccount = null;
+      return;
+    }
+    if (_destinationAccount == null ||
+        _destinationAccount!.id == _selectedAccount.id ||
+        !others.any((a) => a.id == _destinationAccount!.id)) {
+      _destinationAccount = others.firstWhere(
+        (a) => a.accountType == 'credit_card',
+        orElse: () => others.first,
+      );
+    }
   }
 
   Future<void> _fetchCategories() async {
@@ -106,7 +160,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     }
   }
 
-  Future<void> _handleSubmit() async {
+  Future<void> _handleSubmit({bool addAnother = false}) async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -144,7 +198,6 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
         return;
       }
 
-      // Convert date format from yyyy/MM/dd to yyyy-MM-dd
       final parsedDate = DateFormat('yyyy/MM/dd').parse(_dateController.text);
       final apiDate = DateFormat('yyyy-MM-dd').format(parsedDate);
       final canonicalAmount = AmountParser.canonicalize(
@@ -152,55 +205,89 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
         locale: _currentLocaleName(),
       );
 
-      _log.info(
-        'TransactionForm',
-        'Calling TransactionsProvider.createTransaction (offline-first)',
-      );
+      bool success = false;
+      String? customError;
 
-      // Use TransactionsProvider for offline-first transaction creation
-      final success = await transactionsProvider.createTransaction(
-        accessToken: accessToken,
-        accountId: widget.account.id,
-        name: _nameController.text.trim(),
-        date: apiDate,
-        amount: canonicalAmount,
-        currency: widget.account.currency,
-        nature: _nature,
-        notes: 'This transaction via mobile app.',
-        categoryId: _selectedCategory?.id,
-        categoryName: _selectedCategory?.name,
-      );
+      if (_nature == 'transfer') {
+        if (_destinationAccount == null ||
+            _destinationAccount!.id == _selectedAccount.id) {
+          customError = 'Select a different destination account or card.';
+        } else {
+          final transferRes = await TransfersService().createTransfer(
+            accessToken: accessToken,
+            fromAccountId: _selectedAccount.id,
+            toAccountId: _destinationAccount!.id,
+            amount: canonicalAmount,
+            date: apiDate,
+          );
+          success = transferRes['success'] == true;
+          if (!success) {
+            customError = transferRes['error']?.toString();
+          }
+        }
+      } else {
+        final trimmedName = _nameController.text.trim();
+        final effectiveName = trimmedName.isNotEmpty
+            ? trimmedName
+            : (_nature == 'income' ? 'Income' : 'Expense');
+
+        success = await transactionsProvider.createTransaction(
+          accessToken: accessToken,
+          accountId: _selectedAccount.id,
+          name: effectiveName,
+          date: apiDate,
+          amount: canonicalAmount,
+          currency: _selectedAccount.currency,
+          nature: _nature,
+          notes: widget.initialNotes ?? 'This transaction via mobile app.',
+          categoryId: _selectedCategory?.id,
+          categoryName: _selectedCategory?.name,
+        );
+      }
 
       if (mounted) {
         if (success) {
-          _log.info(
-            'TransactionForm',
-            'Transaction created successfully (saved locally)',
-          );
-
-          // Check current connectivity status to show appropriate message
           final connectivityService = Provider.of<ConnectivityService>(
             context,
             listen: false,
           );
           final isOnline = connectivityService.isOnline;
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                isOnline
-                    ? l.transactionFormCreateSuccessOnline
-                    : l.transactionFormCreateSuccessOffline,
+          if (addAnother) {
+            setState(() {
+              _batchSavedCount += 1;
+              _amountController.clear();
+              _nameController.clear();
+              _selectedCategory = null;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Saved (#$_batchSavedCount). Ready for next entry.',
+                ),
+                backgroundColor: Colors.green,
+                duration: const Duration(seconds: 2),
               ),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context, true); // Return true to indicate success
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  _nature == 'transfer'
+                      ? 'Transfer created on laptop server'
+                      : (isOnline
+                          ? l.transactionFormCreateSuccessOnline
+                          : l.transactionFormCreateSuccessOffline),
+                ),
+                backgroundColor: Colors.green,
+              ),
+            );
+            Navigator.pop(context, true);
+          }
         } else {
-          _log.error('TransactionForm', 'Failed to create transaction');
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(l.transactionFormCreateFailed),
+              content: Text(customError ?? l.transactionFormCreateFailed),
               backgroundColor: Colors.red,
             ),
           );
@@ -277,11 +364,22 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () =>
+                          Navigator.pop(context, _batchSavedCount > 0),
                     ),
                   ],
                 ),
               ),
+              if (_batchSavedCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Chip(
+                    label: Text(
+                      'Saved $_batchSavedCount transaction${_batchSavedCount == 1 ? '' : 's'} in this batch',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
               const Divider(height: 1),
               // Form content
               Expanded(
@@ -298,44 +396,93 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Account info card
+                        // Account info / switcher card
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
-                            child: Row(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  Icons.account_balance_wallet,
-                                  color: colorScheme.primary,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        widget.account.name,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                            ),
+                                if (widget.availableAccounts != null &&
+                                    widget.availableAccounts!.length > 1) ...[
+                                  DropdownButtonFormField<String>(
+                                    value: widget.availableAccounts!
+                                            .any((a) => a.id == _selectedAccount.id)
+                                        ? _selectedAccount.id
+                                        : null,
+                                    isExpanded: true,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Account',
+                                      prefixIcon: Icon(
+                                        Icons.account_balance_wallet,
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${MoneyMasker.mask(widget.account.balance, hidden: hideAmounts)} ${widget.account.currency}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
+                                      contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
                                       ),
-                                    ],
+                                    ),
+                                    items: widget.availableAccounts!
+                                        .map(
+                                          (acc) => DropdownMenuItem<String>(
+                                            value: acc.id,
+                                            child: Text(
+                                              '${acc.name} (${acc.displayAccountType})',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (selectedId) {
+                                      if (selectedId == null) return;
+                                      final matched = widget.availableAccounts!
+                                          .firstWhere((a) => a.id == selectedId);
+                                      setState(() {
+                                        _selectedAccount = matched;
+                                        _syncDestinationAccount();
+                                      });
+                                    },
                                   ),
+                                  const SizedBox(height: 8),
+                                ],
+                                Row(
+                                  children: [
+                                    Icon(
+                                      _selectedAccount.accountType ==
+                                              'credit_card'
+                                          ? Icons.credit_card
+                                          : Icons.account_balance_wallet,
+                                      color: colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _selectedAccount.name,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${MoneyMasker.mask(_selectedAccount.balance, hidden: hideAmounts)} ${_selectedAccount.currency}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                  color: colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -368,11 +515,51 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                               label: l.transactionFormTypeIncome,
                               icon: const Icon(Icons.arrow_upward),
                             ),
+                            if (widget.availableAccounts != null &&
+                                widget.availableAccounts!.length > 1)
+                              const SureSegment<String>(
+                                value: 'transfer',
+                                label: 'Transfer',
+                                icon: Icon(Icons.swap_horiz),
+                              ),
                           ],
                         ),
+                        if (_nature == 'transfer' &&
+                            widget.availableAccounts != null) ...[
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<String>(
+                            value: _destinationAccount?.id,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'To Account / Pay Credit Card *',
+                              prefixIcon: Icon(Icons.credit_card),
+                              border: OutlineInputBorder(),
+                            ),
+                            items: widget.availableAccounts!
+                                .where((a) => a.id != _selectedAccount.id)
+                                .map(
+                                  (acc) => DropdownMenuItem<String>(
+                                    value: acc.id,
+                                    child: Text(
+                                      '${acc.name} (${acc.displayAccountType})',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (id) {
+                              if (id == null) return;
+                              final matched = widget.availableAccounts!
+                                  .firstWhere((a) => a.id == id);
+                              setState(() {
+                                _destinationAccount = matched;
+                              });
+                            },
+                          ),
+                        ],
                         const SizedBox(height: 24),
 
-                        // Amount field
+                          // Amount field
                         TextFormField(
                           controller: _amountController,
                           keyboardType: const TextInputType.numberWithOptions(
@@ -381,7 +568,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                           decoration: InputDecoration(
                             labelText: '${l.transactionFormAmountLabel} *',
                             prefixIcon: const Icon(Icons.attach_money),
-                            suffixText: widget.account.currency,
+                            suffixText: _selectedAccount.currency,
                             helperText: l.transactionFormAmountHelper,
                           ),
                           validator: _validateAmount,
@@ -490,18 +677,33 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
                         const SizedBox(height: 32),
 
-                        // Submit button
-                        ElevatedButton(
-                          onPressed: _isSubmitting ? null : _handleSubmit,
-                          child: _isSubmitting
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(l.transactionFormCreateButton),
+                        // Submit buttons (Single Save or Batch Save & Add Another)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : () => _handleSubmit(addAnother: false),
+                                child: _isSubmitting
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(l.transactionFormCreateButton),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton(
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () => _handleSubmit(addAnother: true),
+                              child: const Text('+ Add Another'),
+                            ),
+                          ],
                         ),
                       ],
                     ),

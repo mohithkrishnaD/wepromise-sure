@@ -7,6 +7,7 @@ class PreferencesService {
   static const _showCategoryFilterKey = 'dashboard_show_category_filter';
   static const _themeModeKey = 'theme_mode';
   static const _moneyHiddenKey = 'privacy_money_hidden';
+  static const _indianNumberingKey = 'indian_numbering_enabled';
 
   static PreferencesService? _instance;
   SharedPreferences? _prefs;
@@ -80,5 +81,16 @@ class PreferencesService {
   Future<void> setThemeMode(String mode) async {
     final prefs = await _preferences;
     await prefs.setString(_themeModeKey, mode);
+  }
+
+  /// Indian numbering system (1,23,456 Lakhs/Crores for INR). Default true.
+  Future<bool> getIndianNumbering() async {
+    final prefs = await _preferences;
+    return prefs.getBool(_indianNumberingKey) ?? true;
+  }
+
+  Future<void> setIndianNumbering(bool value) async {
+    final prefs = await _preferences;
+    await prefs.setBool(_indianNumberingKey, value);
   }
 }

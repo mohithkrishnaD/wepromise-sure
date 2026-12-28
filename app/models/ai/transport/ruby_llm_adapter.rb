@@ -77,16 +77,20 @@ module Ai::Transport::RubyLlmAdapter
     # [text, Ai::Tokens, finish reason]. A fallback request gets only what's left of the
     # call's budget, so the call's fallbacks can't outlast it.
     def complete_json(request, schema: true, response_format: nil, effort: nil, provider_options: {})
-      chat = ruby_llm_chat(request.model, timeout: within_budget(endpoint.timeout_seconds)).with_instructions(request.instructions)
+      masker = Ai::PrivacyMasker.for_endpoint(endpoint.base_url, family: request.family)
+      masked_instructions = masker.mask(request.instructions)
+      masked_input = masker.mask_deep(request.input)
+
+      chat = ruby_llm_chat(request.model, timeout: within_budget(endpoint.timeout_seconds)).with_instructions(masked_instructions)
       chat.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
       chat.with_schema(name: request.schema_name, schema: request.schema, strict: true) if schema
       chat.with_thinking(effort:) if effort
       options = provider_options.merge(response_format ? { response_format: } : {})
       chat.with_provider_options(options) if options.any?
-      chat.add_message(role: :user, content: request.input, attachments: ruby_llm_attachments(request.attachments).presence)
+      chat.add_message(role: :user, content: masked_input, attachments: ruby_llm_attachments(request.attachments).presence)
 
       message = mapping_errors { endpoint.local? ? chat.generate(&streamed) : chat.generate }
-      [ message.content.to_s, Ai::Tokens.from_ruby_llm(message.tokens), message.finish_reason ]
+      [ masker.unmask(message.content.to_s), Ai::Tokens.from_ruby_llm(message.tokens), message.finish_reason ]
     end
 
     # The chunk callback for one streamed request. A Stop raises RubyLLM's CancelledError, so the

@@ -12,6 +12,7 @@ class ImportMarketDataJob < ApplicationJob
 
   def perform(opts)
     return if Rails.env.development?
+    return unless AirGapPolicy.external_network_allowed?
 
     opts = opts.symbolize_keys
     mode = opts.fetch(:mode, :full)

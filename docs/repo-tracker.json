@@ -1,0 +1,11 @@
+[
+  {
+    "id": "we-promise-sure",
+    "name": "Sure Finance (Customized)",
+    "repo": "we-promise/sure",
+    "installedVersion": "b9713e538",
+    "notes": "Direct upstream SHA tracking on main (read-only upstream remote, push=no_push). Telemetry stripped, AirGapPolicy, PDF/XLS/XLSX import, Wi-Fi APK updater, Dual AI Privacy Masker, Waves A-D India tools (FY, Lakhs/Crores, Cards/EMI/Safe-to-Spend/Sinking Funds, CAS/XIRR, Zerodha STCG/LTCG, FD/PPF/EPF/NPS/Gold, Friend Splits, Encrypted Backup/hledger/Air-Gap Audit, 80C/80D/NPS/Fees/Warranties), upstream security patches (pdf-reader 2.17.0, rubyzip 3.9.0, rack-mini-profiler 6.0.0, css_parser 3.8.0, rdoc 8.2.0, bootsnap 1.27.1, simplecov 1.3.3, MCP mobile token isolation, mobile description fix).",
+    "lastChecked": "2026-12-25",
+    "latestVersion": "44075204d"
+  }
+]
